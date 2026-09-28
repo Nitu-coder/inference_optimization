@@ -1,0 +1,95 @@
+{
+  "sim_medium": {
+    "verdict": "NO-GO",
+    "criteria": {
+      "judge_share>=25%": {
+        "pass_": true,
+        "value": 0.4902802166769044
+      },
+      "S_cheap_sign_agree<93%": {
+        "pass_": true,
+        "value": 0.8249609375
+      },
+      "TAJ@beta<=0.3: sign>=97%, rho>=0.93, saved>=50%": {
+        "pass_": false,
+        "value": {
+          "beta": 0.3,
+          "sign_agree": 0.956591796875,
+          "spearman": 0.9560206361942579,
+          "saved": 0.41622271360230184
+        }
+      },
+      "TAJ beats S_unc by >=2pts or >=30% less budget": {
+        "pass_": false,
+        "value": "beta=0.30: TAJ 0.9566 vs S_unc 0.9486 (+0.79 pts); S_unc needs beta~0.334 to match (10% less budget for TAJ)"
+      }
+    },
+    "no_go_triggers": {
+      "judge_share<15%": false,
+      "S_cheap_sign_agree>=97%": false
+    },
+    "verdict_if_prefix_shared": "NO-GO"
+  },
+  "sim_strong": {
+    "verdict": "NO-GO",
+    "criteria": {
+      "judge_share>=25%": {
+        "pass_": true,
+        "value": 0.4902802166769044
+      },
+      "S_cheap_sign_agree<93%": {
+        "pass_": true,
+        "value": 0.8443815104166668
+      },
+      "TAJ@beta<=0.3: sign>=97%, rho>=0.93, saved>=50%": {
+        "pass_": false,
+        "value": {
+          "beta": 0.3,
+          "sign_agree": 0.9775911458333332,
+          "spearman": 0.9791410980892832,
+          "saved": 0.3916470849891312
+        }
+      },
+      "TAJ beats S_unc by >=2pts or >=30% less budget": {
+        "pass_": false,
+        "value": "beta=0.30: TAJ 0.9776 vs S_unc 0.9774 (+0.02 pts); S_unc needs beta~0.301 to match (0% less budget for TAJ)"
+      }
+    },
+    "no_go_triggers": {
+      "judge_share<15%": false,
+      "S_cheap_sign_agree>=97%": false
+    },
+    "verdict_if_prefix_shared": "NO-GO"
+  },
+  "sim_weak": {
+    "verdict": "NO-GO",
+    "criteria": {
+      "judge_share>=25%": {
+        "pass_": true,
+        "value": 0.4902802166769044
+      },
+      "S_cheap_sign_agree<93%": {
+        "pass_": true,
+        "value": 0.751708984375
+      },
+      "TAJ@beta<=0.3: sign>=97%, rho>=0.93, saved>=50%": {
+        "pass_": false,
+        "value": {
+          "beta": 0.3,
+          "sign_agree": 0.8946321614583332,
+          "spearman": 0.8644107578360938,
+          "saved": 0.4586417549287161
+        }
+      },
+      "TAJ beats S_unc by >=2pts or >=30% less budget": {
+        "pass_": true,
+        "value": "beta=0.30: TAJ 0.8946 vs S_unc 0.8596 (+3.50 pts); S_unc needs beta~0.395 to match (24% less budget for TAJ)"
+      }
+    },
+    "no_go_triggers": {
+      "judge_share<15%": false,
+      "S_cheap_sign_agree>=97%": false
+    },
+    "verdict_if_prefix_shared": "NO-GO"
+  }
+}

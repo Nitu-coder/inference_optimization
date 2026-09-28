@@ -1,0 +1,16 @@
+[11s] 1,565,408 cells, 120 steps
+[13s] waste metrics done
+  replayed step 1/120
+  replayed step 11/120
+  replayed step 21/120
+  replayed step 31/120
+  replayed step 41/120
+  replayed step 51/120
+  replayed step 61/120
+  replayed step 71/120
+  replayed step 81/120
+  replayed step 91/120
+  replayed step 101/120
+  replayed step 111/120
+  replayed step 120/120
+[181s] done -> results/sim_strong_seed1  verdict=NO-GO
