@@ -4,9 +4,21 @@ SIGIR 2027 PoC: **Rank When Stable**, training-free early exit for reasoning rer
 The idea and literature scan are in [`docs/sigir2027_idea.md`](docs/sigir2027_idea.md).
 
 ## Step 1: does the ranking settle before the reasoning ends? (Kaggle)
-1. Upload `notebooks/rws_step1_kaggle.ipynb` to Kaggle. Settings: **GPU T4 x2**, **Internet on**.
-2. Run all cells. The pilot uses 20 queries per domain (`MAX_QUERIES = 20`). Once the timing looks fine, set it to `None`.
-3. Send back `/kaggle/working/rws_out.zip`. At minimum, send `all_summaries.json` and the `settle.png` files.
+1. Get the notebook onto Kaggle (see "Getting the notebook" below). Settings: **GPU T4 x2**, **Internet on**.
+2. Add a Kaggle secret `GITHUB_TOKEN` and turn it on for the notebook. It should be a fine-grained GitHub token with *Contents: Read and write* on this repo.
+3. Run all cells. The pilot uses 20 queries per domain (`MAX_QUERIES = 20`); for the full run, set it to `None`.
+4. The last cell pushes the small result files to `results/step1/<run-name>/` on branch `ccr-843ac4ae-bzq5d5`.
+
+### Getting the notebook
+On your computer (the repo is private, so this needs the token):
+```
+curl -L -H "Authorization: token <YOUR_GITHUB_TOKEN>" \
+  -o rws_step1_kaggle.ipynb \
+  https://raw.githubusercontent.com/nitu-coder/inference_optimization/ccr-843ac4ae-bzq5d5/notebooks/rws_step1_kaggle.ipynb
+```
+Then in Kaggle: **Create → New Notebook → File → Import Notebook**, and upload the file.
+Alternatively, link your GitHub account in Kaggle, use **File → Import Notebook → GitHub**, and pick
+`notebooks/rws_step1_kaggle.ipynb` on that branch.
 
 The notebook is generated from the tested `rws/` package, so edit the package and then rebuild the notebook:
 ```

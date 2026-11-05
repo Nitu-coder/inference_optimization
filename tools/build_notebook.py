@@ -138,6 +138,58 @@ code("""
 # Package everything to download, or "Save Version" the notebook so OUT becomes an output dataset.
 !cd /kaggle/working && zip -qr rws_out.zip rws_out && ls -lh rws_out.zip
 """),
+md("""
+## 7. Push the results to GitHub
+Needs a Kaggle secret named **`GITHUB_TOKEN`** (Add-ons → Secrets): a GitHub fine-grained token with
+**Contents: Read and write** on `nitu-coder/inference_optimization`. Turn the secret on for this notebook.
+
+Only small files are pushed: summaries, per-window stats, peeks (gzipped), final rankings, BM25 runs and plots.
+The full traces (`traces.jsonl`, tens of MB) stay in `rws_out.zip` / the Kaggle output, because GitHub rejects files over 100 MB.
+"""),
+code("""
+import subprocess, shutil, gzip, datetime, os
+from kaggle_secrets import UserSecretsClient
+
+REPO = "nitu-coder/inference_optimization"
+BRANCH = "ccr-843ac4ae-bzq5d5"
+RUN_NAME = datetime.datetime.utcnow().strftime("%Y%m%d-%H%M") + (f"-pilot{MAX_QUERIES}" if MAX_QUERIES else "-full")
+
+token = UserSecretsClient().get_secret("GITHUB_TOKEN")
+def git(*args, cwd="/kaggle/working/repo"):
+    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    out = (r.stdout + r.stderr).replace(token, "***")      # never print the token
+    print(out.strip())
+    if r.returncode:
+        raise RuntimeError("git " + args[0] + " failed")
+
+shutil.rmtree("/kaggle/working/repo", ignore_errors=True)
+git("clone", "--depth", "1", "--branch", BRANCH, f"https://x-access-token:{token}@github.com/{REPO}.git",
+    "/kaggle/working/repo", cwd="/kaggle/working")
+dest = f"/kaggle/working/repo/results/step1/{RUN_NAME}"
+os.makedirs(dest, exist_ok=True)
+for dom in all_summaries:
+    src, dd = f"{OUT}/{dom}", f"{dest}/{dom}"
+    os.makedirs(dd, exist_ok=True)
+    for f in ["summary.json", "per_window.jsonl", "settle.png", "bm25.json", "state.json"]:
+        if os.path.exists(f"{src}/{f}"):
+            shutil.copy(f"{src}/{f}", dd)
+    with open(f"{src}/probes.jsonl", "rb") as fi, gzip.open(f"{dd}/probes.jsonl.gz", "wb") as fo:
+        shutil.copyfileobj(fi, fo)
+shutil.copy(f"{OUT}/all_summaries.json", dest)
+with open(f"{dest}/config.json", "w") as f:
+    json.dump({"model": MODEL, "domains": DOMAINS, "max_queries": MAX_QUERIES, "top_k": TOP_K, "window": WINDOW,
+               "step": STEP, "doc_maxlen": DOC_MAXLEN, "reasoning_maxlen": REASONING_MAXLEN, "delta": DELTA,
+               "gpu": cfg}, f, indent=1, default=str)
+!du -sh {dest}
+
+git("config", "user.name", "kaggle-runner")
+git("config", "user.email", "kaggle-runner@users.noreply.github.com")
+git("add", "results")
+git("commit", "-m", f"Step-1 results from Kaggle: {RUN_NAME}")
+git("pull", "--rebase", "origin", BRANCH)     # in case the branch moved while this ran
+git("push", "origin", f"HEAD:{BRANCH}")
+print("pushed to", f"https://github.com/{REPO}/tree/{BRANCH}/results/step1/{RUN_NAME}")
+"""),
 ]
 
 nb = {"cells": cells, "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
