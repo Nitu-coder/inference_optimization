@@ -35,7 +35,7 @@ md("## 1. Install"),
 code("""
 # vLLM 0.8.5.post1 is the version ReasonRank was evaluated with, and it still supports T4 (V0 engine).
 # If your Kaggle image already has a working vLLM from the other project, set VLLM_PIN = "" to skip it.
-VLLM_PIN = "vllm==0.8.5.post1"
+VLLM_PIN = "vllm"   # newest vLLM that installs on this image (use "" to keep a preinstalled one)
 if VLLM_PIN:
     !pip install -q {VLLM_PIN}
 !pip install -q bm25s PyStemmer

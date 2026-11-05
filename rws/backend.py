@@ -30,7 +30,17 @@ def pick_gpu_config():
     cc = torch.cuda.get_device_capability(0)
     mem_gb = torch.cuda.get_device_properties(0).total_memory / 2**30
     dtype = "bfloat16" if cc >= (8, 0) else "float16"   # T4/P100 have no bf16
-    if cc < (8, 0):
-        os.environ.setdefault("VLLM_USE_V1", "0")         # older GPUs: use the V0 engine
+    vllm_version = _vllm_version()
+    if cc < (8, 0) and vllm_version and vllm_version < (0, 10):
+        os.environ.setdefault("VLLM_USE_V1", "0")         # old vLLM on T4/P100: use the V0 engine
+    # newer vLLM has only the V1 engine; on GPUs without FlashAttention support it picks a fallback backend
     tp = 1 if mem_gb >= 22 else min(2, n)                 # 7B in 16-bit needs ~15.5 GB of weights
-    return {"dtype": dtype, "tp": tp, "n_gpus": n, "cc": cc, "mem_gb": round(mem_gb, 1)}
+    return {"dtype": dtype, "tp": tp, "n_gpus": n, "cc": cc, "mem_gb": round(mem_gb, 1), "vllm": vllm_version}
+
+
+def _vllm_version():
+    try:
+        from importlib.metadata import version
+        return tuple(int(x) for x in version("vllm").split(".")[:2])
+    except Exception:
+        return None
