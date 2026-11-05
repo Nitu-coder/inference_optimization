@@ -93,3 +93,28 @@ SIGIR'26 statistics: 234 of 1,271 full papers were accepted (18%). The largest t
 - **The ranking doesn't stabilize early.** That result is still publishable as an analysis (or a short paper). The window-budget part (RQ3) does not depend on it.
 - **A concurrent paper appears.** Start with the IR-specific parts (metric-aware window budgets, permutation agreement). Re3Rank's fixed truncation and DEER are the closest work, so state the differences clearly.
 - **Probe overhead.** Use the 1-token FIRST probe with prefix caching. Report the overhead explicitly.
+
+---
+
+## 4. Novelty re-check (5 Nov 2026)
+
+**Verdict: open for reranking specifically, but the general "early exit for reasoning models" area is crowded.** No paper found
+does stop-when-the-ranking-is-stable for reasoning rerankers, or per-window reasoning budgets in sliding-window reranking.
+
+**Closest work, and what still separates us from it**
+| Work | What it does | Gap we fill |
+|---|---|---|
+| Think When Needed (SIGIR'26, 2601.18146) | Router picks Think or No-Think *before* generation | Binary choice made up front; we stop *during* reasoning, using the ranking itself |
+| Stop Overthinking (2605.14450) | Self-distillation on shorter traces (~34–37% fewer tokens) | Needs training; ours is training-free and works with any model |
+| Re3Rank (2611.02550) | Truncates the trace to a *fixed* budget (appendix) | Fixed budget, not adaptive per query or window |
+| TALRanker (2607.10555) | Spends compute only on uncertain queries, via tools | Different mechanism; per query, not per window |
+| Rerank Before You Reason (2601.14224) | Analysis of token cost across windows | Analysis only, no method |
+| DEER, Dynasor-CoT, SABER, PUMA, EAT, FlashThink, Conformal Thinking | Generic early exit for math/QA (scalar answers) | None handles a *permutation* answer or nDCG@k-aware stopping |
+
+**Threats reviewers will raise, and what we must do about them**
+1. *"Reasoning doesn't help ranking anyway"* (Rethinking Reasoning in Document Ranking, ICLR'26). → Always report No-Think as a baseline. Show where reasoning helps (BRIGHT) and that our method keeps that gain while costing close to No-Think on easy queries.
+2. *"Agreement between answers is an unsafe stop signal"* (Stable Answers, Unfinished Reasoning, 2609.09989). → Measure how often an early stop locks in a worse ranking than full reasoning would have produced, and add a confidence (logit-margin) check alongside agreement.
+3. *"Token savings ≠ wall-clock savings"* (2605.17672). → Report real latency and QPS on the Kaggle GPU, including probe overhead.
+
+**Contribution framing (must be IR-specific to be novel):** (a) stability measured on the ranking (top-k/RBO), not on a scalar answer; (b) per-window
+budgets that depend on how much each window can still change nDCG@10; (c) the analysis finding of when rankings settle inside a reasoning trace.
