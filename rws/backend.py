@@ -3,11 +3,12 @@ import os
 
 
 class VLLMBackend:
-    def __init__(self, model, tp=1, dtype="auto", max_model_len=16384, gpu_mem=0.92, seed=0):
+    def __init__(self, model, tp=1, dtype="auto", max_model_len=16384, gpu_mem=0.92, seed=0, **llm_kwargs):
         from vllm import LLM
+        # extra vLLM options (e.g. enforce_eager=True on T4) go through llm_kwargs
         self.llm = LLM(model=model, tensor_parallel_size=tp, dtype=dtype, max_model_len=max_model_len,
                        gpu_memory_utilization=gpu_mem, enable_prefix_caching=True, seed=seed,
-                       trust_remote_code=True)
+                       trust_remote_code=True, **llm_kwargs)
         self.tokenizer = self.llm.get_tokenizer()
 
     def generate(self, prompt_ids_list, max_tokens, stop=None):
