@@ -6,9 +6,9 @@ class VLLMBackend:
     def __init__(self, model, tp=1, dtype="auto", max_model_len=16384, gpu_mem=0.92, seed=0, **llm_kwargs):
         from vllm import LLM
         # extra vLLM options (e.g. enforce_eager=True on T4) go through llm_kwargs
+        llm_kwargs.setdefault("enable_prefix_caching", True)
         self.llm = LLM(model=model, tensor_parallel_size=tp, dtype=dtype, max_model_len=max_model_len,
-                       gpu_memory_utilization=gpu_mem, enable_prefix_caching=True, seed=seed,
-                       trust_remote_code=True, **llm_kwargs)
+                       gpu_memory_utilization=gpu_mem, seed=seed, trust_remote_code=True, **llm_kwargs)
         self.tokenizer = self.llm.get_tokenizer()
 
     def generate(self, prompt_ids_list, max_tokens, stop=None):
@@ -39,6 +39,9 @@ def pick_gpu_config():
     llm_kwargs = {}
     if cc < (8, 0):
         llm_kwargs["enforce_eager"] = True                # simplest, most robust mode on T4/P100
+        # vLLM's prefix-caching prefill kernel (Triton) needs 96 KB of shared memory per block; T4 has 64 KB:
+        # "out of resource: shared memory, Required: 98304, Hardware limit: 65536". Turn it off on these GPUs.
+        llm_kwargs["enable_prefix_caching"] = False
         if vllm_version and vllm_version >= (0, 30):
             # vLLM 0.3x warms up CuTeDSL kernels (H100/B200-only) at start-up, which imports `cutlass`
             # and crashes on T4. Turn those warm-ups off.
