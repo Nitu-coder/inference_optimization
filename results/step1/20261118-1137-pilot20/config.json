@@ -1,0 +1,28 @@
+{
+ "model": "liuwenhan/reasonrank-7B",
+ "domains": [
+  "biology",
+  "earth_science",
+  "economics"
+ ],
+ "max_queries": 20,
+ "delta": 256,
+ "gpu": {
+  "dtype": "float16",
+  "tp": 2,
+  "n_gpus": 2,
+  "cc": [
+   7,
+   5
+  ],
+  "mem_gb": 14.6,
+  "vllm": [
+   0,
+   10
+  ],
+  "llm_kwargs": {
+   "enforce_eager": true,
+   "enable_prefix_caching": false
+  }
+ }
+}
