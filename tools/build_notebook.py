@@ -35,7 +35,7 @@ md("## 1. Install"),
 code("""
 # vLLM 0.8.5.post1 is the version ReasonRank was evaluated with, and it still supports T4 (V0 engine).
 # If your Kaggle image already has a working vLLM from the other project, set VLLM_PIN = "" to skip it.
-VLLM_PIN = "vllm==0.34.0"   # tested: weights load on T4 once CuTeDSL warm-up is off (use "" to keep a preinstalled one)
+VLLM_PIN = "vllm==0.34.0"   # version used on Kaggle T4 so far (use "" to keep a preinstalled one)
 if VLLM_PIN:
     !pip install -q {VLLM_PIN}
 !pip install -q bm25s PyStemmer
