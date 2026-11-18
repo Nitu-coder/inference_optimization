@@ -57,8 +57,11 @@ class HFBackend:
         from transformers import AutoModelForCausalLM, AutoTokenizer
         self.torch = torch
         self.tokenizer = AutoTokenizer.from_pretrained(model)
-        self.model = AutoModelForCausalLM.from_pretrained(
-            model, torch_dtype=getattr(torch, dtype), device_map="auto", attn_implementation="sdpa")
+        kw = dict(device_map="auto", attn_implementation="sdpa")
+        try:                                    # transformers >= 4.56 / 5.x call it `dtype`
+            self.model = AutoModelForCausalLM.from_pretrained(model, dtype=getattr(torch, dtype), **kw)
+        except TypeError:                       # older versions: `torch_dtype`
+            self.model = AutoModelForCausalLM.from_pretrained(model, torch_dtype=getattr(torch, dtype), **kw)
         self.model.eval()
         self.batch_size = batch_size
         self.eos_ids = {i for i in [self.tokenizer.eos_token_id, self.tokenizer.convert_tokens_to_ids("<|im_end|>"),
