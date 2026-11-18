@@ -25,7 +25,7 @@ def bm25_topk(queries, corpus, k=100):
     q_tok = bm25s.tokenize([q["query"] for q in queries], stopwords="en", stemmer=stemmer)
     max_ex = max((len(q["excluded"]) for q in queries), default=0)
     kk = min(k + max_ex, len(doc_ids))
-    res, _ = retriever.retrieve(q_tok, k=kk)
+    res, _ = retriever.retrieve(q_tok, k=kk, backend_selection="numpy")
     runs = {}
     for qi, q in enumerate(queries):
         ex = set(q["excluded"])
