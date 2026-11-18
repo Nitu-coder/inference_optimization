@@ -1,7 +1,7 @@
 """CPU-only end-to-end test of the PoC pipeline with a fake tokenizer and a fake 'reasoning reranker'.
 The fake model's interim answer becomes correct after a known number of reasoning tokens, so we can check
 that the analysis recovers that settle point. Run: python -m pytest -q tests"""
-import random, re, tempfile
+import json, random, re, tempfile
 from rws.prompts import PROBE_SUFFIX, parse_permutation
 from rws.rerank import run_full_reasoning, load_traces, window_schedule
 from rws.probe import run_probes, load_probes, think_span
@@ -120,3 +120,24 @@ def test_bm25_excludes_ids():
     qs = [{"qid": "1", "query": "cat", "gold": ["a"], "excluded": ["d"]}]
     run = bm25_topk(qs, corpus, k=2)["1"]
     assert "d" not in run and set(run) == {"a", "b"}   # "cats" stems to "cat"
+
+
+class FakeRerankerWithProbeTrace(FakeReranker):
+    """Same fake model, but exposes probe_trace like HFBackend, to test that code path in run_probes."""
+    def probe_trace(self, prompt_ids, out_ids, ks, suffix_ids, max_tokens, stop):
+        outs = self.generate([prompt_ids + out_ids[:k] + suffix_ids for k in ks], max_tokens, stop)
+        return dict(zip(ks, outs))
+
+
+def test_probe_trace_path_matches_batched_path():
+    tok = CharTok()
+    corpus = {f"d{i}": f"doc{i}" for i in range(40)}
+    queries = [{"qid": "0", "query": "q", "gold": ["d0"], "excluded": []}]
+    runs = {"0": list(corpus)[::-1]}
+    res = []
+    for be in (FakeReranker(tok), FakeRerankerWithProbeTrace(tok)):
+        with tempfile.TemporaryDirectory() as d:
+            run_full_reasoning(be, tok, queries, corpus, runs, d, log=lambda *_: None)
+            run_probes(be, tok, load_traces(d), d, delta=500, log=lambda *_: None)
+            res.append(sorted((p["win"], json.dumps(p["probes"])) for p in load_probes(d)))
+    assert res[0] == res[1]

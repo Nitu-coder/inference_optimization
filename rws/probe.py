@@ -46,8 +46,26 @@ def run_probes(backend, tokenizer, traces, out_dir, *, delta=256, answer_max_tok
     suffix_ids = tokenizer.encode(PROBE_SUFFIX, add_special_tokens=False)
     todo = [t for t in traces if (t["qid"], t["win"]) not in done]
     log(f"probing {len(todo)} traces (delta={delta}); {len(done)} already done")
+    if hasattr(backend, "probe_trace"):           # HF backend: one prefill per trace, KV-cache cropping per peek
+        chunk = 1
     for c in range(0, len(todo), chunk):
         part = todo[c:c + chunk]
+        if hasattr(backend, "probe_trace"):
+            t = part[0]
+            ts, te = think_span(tokenizer, t["out_ids"], t["out_text"])
+            ks = checkpoints(ts, te, delta)
+            outs = backend.probe_trace(t["prompt_ids"], t["out_ids"], ks, suffix_ids, answer_max_tokens, ["</answer>"])
+            n = len(t["window_docids"])
+            pr = {k: {"perm": parse_permutation(outs[k]["text"], n, answer_only=True),
+                      "ans_tokens": len(outs[k]["token_ids"])} for k in ks}
+            with open(path, "a") as f:
+                f.write(json.dumps({"qid": t["qid"], "win": t["win"], "start": t["start"], "end": t["end"],
+                                    "think_start": ts, "think_end": te, "total_out": len(t["out_ids"]),
+                                    "truncated": t["finish_reason"] == "length", "final_perm": t["perm"],
+                                    "probes": [{"k": k, **pr[k]} for k in ks]}) + "\n")
+            if (c + 1) % 10 == 0 or c + 1 == len(todo):
+                log(f"  probed {c + 1}/{len(todo)}")
+            continue
         reqs, owners = [], []
         meta = []
         for ti, t in enumerate(part):
