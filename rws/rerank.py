@@ -25,7 +25,7 @@ def run_full_reasoning(backend, tokenizer, queries, corpus, runs, out_dir, *, w=
     state_path, trace_path = f"{out_dir}/state.json", f"{out_dir}/traces.jsonl"
     qmap = {q["qid"]: q for q in queries}
     state = load_json(state_path) or {"done_windows": 0, "rankings": {q["qid"]: runs[q["qid"]] for q in queries},
-                                      "gen_seconds": 0.0}
+                                      "gen_seconds": 0.0, "round_seconds": []}
     n = max(len(r) for r in state["rankings"].values())
     sched = window_schedule(n, w, s)
     for wi, (a, b) in enumerate(sched):
@@ -53,6 +53,7 @@ def run_full_reasoning(backend, tokenizer, queries, corpus, runs, out_dir, *, w=
                                     "finish_reason": o["finish_reason"], "perm": perm}) + "\n")
         state["done_windows"] = wi + 1
         state["gen_seconds"] += dt
+        state.setdefault("round_seconds", []).append(dt)
         save_json(state, state_path)
         log(f"  done in {dt:.0f}s")
     return state

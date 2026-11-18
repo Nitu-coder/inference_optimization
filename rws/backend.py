@@ -22,7 +22,7 @@ class VLLMBackend:
                  "finish_reason": o.outputs[0].finish_reason} for o in outs]
 
 
-def pick_gpu_config():
+def pick_gpu_config(t4_prefix_caching=False):
     """Choose dtype / tensor-parallel size for the visible GPUs (Kaggle: T4 x2, P100, or L4/A100 elsewhere)."""
     import torch
     n = torch.cuda.device_count()
@@ -41,7 +41,8 @@ def pick_gpu_config():
         llm_kwargs["enforce_eager"] = True                # simplest, most robust mode on T4/P100
         # vLLM's prefix-caching prefill kernel (Triton) needs 96 KB of shared memory per block; T4 has 64 KB:
         # "out of resource: shared memory, Required: 98304, Hardware limit: 65536". Turn it off on these GPUs.
-        llm_kwargs["enable_prefix_caching"] = False
+        # with t4_prefix_caching=True the caller has applied rws.t4_patch.patch_prefix_prefill_for_t4() first
+        llm_kwargs["enable_prefix_caching"] = bool(t4_prefix_caching)
         if vllm_version and vllm_version >= (0, 30):
             # vLLM 0.3x warms up CuTeDSL kernels (H100/B200-only) at start-up, which imports `cutlass`
             # and crashes on T4. Turn those warm-ups off.
