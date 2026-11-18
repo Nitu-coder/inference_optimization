@@ -1,0 +1,42 @@
+
+## biology  (n=20 queries, top-window reasoning 580 tok)
+  bm25                     +0.147  [95% CI +0.043, +0.270]
+  full                     +0.350  [95% CI +0.193, +0.513]
+  nothink(top win)         +0.338  [95% CI +0.186, +0.499]
+  @256(top win)            +0.349  [95% CI +0.196, +0.509]
+  @512(top win)            +0.344  [95% CI +0.190, +0.505]
+  diff nothink - full      -0.012  [95% CI -0.042, +0.013]
+  diff @256 - full         -0.000  [95% CI -0.013, +0.015]
+  diff @512 - full         -0.006  [95% CI -0.014, +0.000]
+  queries where nothink == full  0.65
+  queries where @256 == full     0.80
+  score_settle_frac median       0.00
+  score settled by half          0.70
+
+## earth_science  (n=20 queries, top-window reasoning 541 tok)
+  bm25                     +0.089  [95% CI +0.031, +0.163]
+  full                     +0.333  [95% CI +0.196, +0.479]
+  nothink(top win)         +0.311  [95% CI +0.162, +0.469]
+  @256(top win)            +0.328  [95% CI +0.189, +0.477]
+  @512(top win)            +0.333  [95% CI +0.198, +0.480]
+  diff nothink - full      -0.022  [95% CI -0.063, +0.012]
+  diff @256 - full         -0.004  [95% CI -0.024, +0.012]
+  diff @512 - full         +0.001  [95% CI -0.001, +0.003]
+  queries where nothink == full  0.55
+  queries where @256 == full     0.55
+  score_settle_frac median       0.50
+  score settled by half          0.55
+
+## economics  (n=20 queries, top-window reasoning 658 tok)
+  bm25                     +0.081  [95% CI +0.005, +0.201]
+  full                     +0.097  [95% CI +0.037, +0.169]
+  nothink(top win)         +0.080  [95% CI +0.025, +0.150]
+  @256(top win)            +0.096  [95% CI +0.032, +0.169]
+  @512(top win)            +0.124  [95% CI +0.052, +0.203]
+  diff nothink - full      -0.017  [95% CI -0.068, +0.023]
+  diff @256 - full         -0.001  [95% CI -0.049, +0.035]
+  diff @512 - full         +0.027  [95% CI -0.003, +0.066]
+  queries where nothink == full  0.70
+  queries where @256 == full     0.70
+  score_settle_frac median       0.00
+  score settled by half          0.65

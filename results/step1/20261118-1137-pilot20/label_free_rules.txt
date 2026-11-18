@@ -1,0 +1,7 @@
+rule                                               biology                     earth_science                         economics
+top-10 exact (current)     dnDCG +0.000 [+0.000,+0.000] skip   3%   dnDCG +0.000 [+0.000,+0.000] skip   0%   dnDCG +0.000 [+0.000,+0.000] skip   2%
+top-10 set                 dnDCG +0.000 [+0.000,+0.000] skip  11%   dnDCG +0.003 [+0.000,+0.008] skip   6%   dnDCG -0.015 [-0.053,+0.008] skip  14%
+top-3 exact                dnDCG +0.001 [-0.012,+0.016] skip  33%   dnDCG +0.000 [-0.010,+0.011] skip  23%   dnDCG -0.002 [-0.047,+0.033] skip  32%
+top-1                      dnDCG +0.001 [-0.012,+0.016] skip  41%   dnDCG +0.003 [-0.008,+0.014] skip  45%   dnDCG -0.004 [-0.050,+0.032] skip  48%
+RBO>=0.9                   dnDCG +0.001 [-0.012,+0.016] skip  27%   dnDCG -0.001 [-0.010,+0.007] skip  18%   dnDCG -0.002 [-0.047,+0.033] skip  31%
+RBO>=0.8                   dnDCG +0.001 [-0.012,+0.016] skip  41%   dnDCG +0.002 [-0.008,+0.014] skip  43%   dnDCG +0.001 [-0.047,+0.039] skip  41%
