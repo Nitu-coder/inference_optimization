@@ -36,7 +36,15 @@ def pick_gpu_config():
         os.environ.setdefault("VLLM_USE_V1", "0")         # old vLLM on T4/P100: use the V0 engine
     # newer vLLM has only the V1 engine; on GPUs without FlashAttention support it picks a fallback backend
     tp = 1 if mem_gb >= 22 else min(2, n)                 # 7B in 16-bit needs ~15.5 GB of weights
-    return {"dtype": dtype, "tp": tp, "n_gpus": n, "cc": cc, "mem_gb": round(mem_gb, 1), "vllm": vllm_version}
+    llm_kwargs = {}
+    if cc < (8, 0):
+        llm_kwargs["enforce_eager"] = True                # simplest, most robust mode on T4/P100
+        if vllm_version and vllm_version >= (0, 30):
+            # vLLM 0.3x warms up CuTeDSL kernels (H100/B200-only) at start-up, which imports `cutlass`
+            # and crashes on T4. Turn those warm-ups off.
+            llm_kwargs["kernel_config"] = {"enable_cutedsl_warmup": False, "enable_jit_warmup": False}
+    return {"dtype": dtype, "tp": tp, "n_gpus": n, "cc": cc, "mem_gb": round(mem_gb, 1), "vllm": vllm_version,
+            "llm_kwargs": llm_kwargs}
 
 
 def _vllm_version():
