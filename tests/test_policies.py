@@ -94,3 +94,13 @@ def test_no_grouping_without_prefix_cache():
     run_policy(f2, tok, queries, corpus, runs, tempfile.mkdtemp(), "fixed256", max_len=64, group_for_cache=False,
                log=lambda *a: None)
     assert max(n for n, _ in f1.calls) == 1 and min(n for n, _ in f2.calls) == 3
+
+
+def test_position_policy_top_window_full_lower_capped():
+    st, tr, fake, _ = _run("topfull_low0")
+    top = [t for t in tr if t["start"] == 0]
+    low = [t for t in tr if t["start"] != 0]
+    assert all(t["reasoning_tokens"] == len("<think>") + 600 and not t["stopped_early"] for t in top)
+    assert all(t["reasoning_tokens"] == 0 and t["generated_tokens"] == 0 and t["stopped_early"] for t in low)
+    st2, tr2, _, _ = _run("topfull_low256")
+    assert all(t["reasoning_tokens"] == 256 for t in tr2 if t["start"] != 0)

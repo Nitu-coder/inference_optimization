@@ -3,6 +3,8 @@
 Policies (see POLICIES / parse_policy):
   full                     think until the model stops on its own (cap: reasoning_maxlen tokens)
   fixed<K>                 think at most K tokens, then force the answer        (e.g. fixed256)
+  topfull_low<K>           position budget: the top window [0,20) (it alone writes the final top-10) reasons fully;
+                           every lower window reasons at most K tokens (K=0: answer at once, no thinking)
   adaptive_top<k>_p<P>_d<D> think in chunks of D tokens; after each chunk, peek at the interim top-k
                            (append '</think><answer>' and decode a few tokens); stop when the last P peeks
                            give the same ordered top-k                          (e.g. adaptive_top1_p2_d128)
@@ -36,6 +38,9 @@ def parse_policy(name, reasoning_maxlen=3072):
     m = re.fullmatch(r"fixed(\d+)", name)
     if m:
         return {"name": name, "kind": "fixed", "delta": int(m.group(1))}
+    m = re.fullmatch(r"topfull_low(\d+)", name)
+    if m:
+        return {"name": name, "kind": "position", "low": int(m.group(1)), "delta": reasoning_maxlen}
     m = re.fullmatch(r"adaptive_top(\d+)_p(\d+)_d(\d+)", name)
     if m:
         return {"name": name, "kind": "adaptive", "agree_k": int(m.group(1)), "patience": int(m.group(2)),
@@ -75,6 +80,9 @@ def make_groups(qids, prompt_lens, capacity, max_seqs, reserve):
 
 def _run_group(backend, tokenizer, items, pol, reasoning_maxlen, answer_max_tokens, suffix):
     """Reason / peek / answer for one group of windows, in lock-step. Mutates the item dicts."""
+    if pol["kind"] == "fixed" and pol["delta"] == 0:              # no thinking at all: answer straight away
+        for it in items:
+            it["mode"], it["reasoning_tokens"], it["stopped_early"] = "finish_forced", 0, True
     while True:
         think = [it for it in items if it["mode"] == "think"]
         if not think:
@@ -128,6 +136,10 @@ def run_policy(backend, tokenizer, queries, corpus, runs, out_dir, policy, *, w=
     for wi, (a, b) in enumerate(sched):
         if wi < state["done_windows"]:
             continue
+        wpol = pol
+        if pol["kind"] == "position":                               # top window full, lower windows capped
+            wpol = (parse_policy("full", reasoning_maxlen) if wi == len(sched) - 1
+                    else {"name": policy, "kind": "fixed", "delta": pol["low"]})
         if deadline and time.time() > deadline:
             raise TimeUp(f"{policy}: deadline reached before window {wi + 1}")
         items = {}
@@ -139,13 +151,13 @@ def run_policy(backend, tokenizer, queries, corpus, runs, out_dir, policy, *, w=
             items[qid] = {"qid": qid, "wdocs": wdocs, "pids": tokenizer.encode(prompt, add_special_tokens=False),
                           "out": [], "mode": "think", "peeks": [], "peek_tokens": 0, "reasoning_tokens": None}
         qids = list(items)
-        if pol["kind"] == "full" or not group_for_cache:
+        if wpol["kind"] == "full" or not group_for_cache:
             groups = [qids]       # one lock-step batch: vLLM keeps as many sequences running as fit
         else:
             groups = make_groups(qids, {q: len(items[q]["pids"]) for q in qids}, capacity, max_seqs, reserve)
         t0 = time.time()
         for g in groups:
-            _run_group(backend, tokenizer, [items[q] for q in g], pol, reasoning_maxlen, answer_max_tokens, suffix)
+            _run_group(backend, tokenizer, [items[q] for q in g], wpol, reasoning_maxlen, answer_max_tokens, suffix)
         dt = time.time() - t0
         with open(trace_path, "a") as f:
             for q, it in items.items():
