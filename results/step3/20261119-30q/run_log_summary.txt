@@ -1,0 +1,125 @@
+06:33:34 gpu config: {'dtype': 'float16', 'tp': 2, 'n_gpus': 2, 'cc': (7, 5), 'mem_gb': 14.6, 'vllm': (0, 10), 'llm_kwargs': {'enforce_eager': True, 'enable_prefix_caching': False}}
+06:37:01 KV cache capacity (tokens): 144816
+06:37:06 smoke test ok: '<think> Okay, let me try to figure this out. The user is ask'
+06:37:06 ===== biology =====
+06:37:47 -- biology / full --
+06:40:04   [full] window 1/9 [80,100): 30 prompts in 1 group(s), 137s, stopped early 0/30
+06:42:08   [full] window 2/9 [70,90): 30 prompts in 1 group(s), 123s, stopped early 0/30
+06:44:10   [full] window 3/9 [60,80): 30 prompts in 1 group(s), 122s, stopped early 0/30
+06:46:10   [full] window 4/9 [50,70): 30 prompts in 1 group(s), 119s, stopped early 0/30
+06:48:14   [full] window 5/9 [40,60): 30 prompts in 1 group(s), 124s, stopped early 0/30
+06:50:20   [full] window 6/9 [30,50): 30 prompts in 1 group(s), 125s, stopped early 0/30
+06:52:18   [full] window 7/9 [20,40): 30 prompts in 1 group(s), 117s, stopped early 0/30
+06:54:18   [full] window 8/9 [10,30): 30 prompts in 1 group(s), 119s, stopped early 0/30
+06:56:51   [full] window 9/9 [0,20): 30 prompts in 1 group(s), 153s, stopped early 0/30
+06:56:51    full: {"ndcg": [0.28364199732444534, 0.1773309712455636, 0.40588931790971255], "windows": 270, "decode_tokens": 177965, "peek_tokens": 0, "mean_reasoning_tokens": 560.1111111111111, "frac_stopped_early": 0.0, "frac_truncated": 0.0, "seconds": 1139.3210418224335}
+06:56:51 -- biology / adaptive_top1_p2_d128 --
+07:01:25   [adaptive_top1_p2_d128] window 1/9 [80,100): 30 prompts in 1 group(s), 273s, stopped early 30/30
+07:06:04   [adaptive_top1_p2_d128] window 2/9 [70,90): 30 prompts in 1 group(s), 278s, stopped early 30/30
+07:11:06   [adaptive_top1_p2_d128] window 3/9 [60,80): 30 prompts in 1 group(s), 302s, stopped early 28/30
+07:16:35   [adaptive_top1_p2_d128] window 4/9 [50,70): 30 prompts in 1 group(s), 328s, stopped early 29/30
+07:21:55   [adaptive_top1_p2_d128] window 5/9 [40,60): 30 prompts in 1 group(s), 319s, stopped early 29/30
+07:26:28   [adaptive_top1_p2_d128] window 6/9 [30,50): 30 prompts in 1 group(s), 273s, stopped early 29/30
+07:31:42   [adaptive_top1_p2_d128] window 7/9 [20,40): 30 prompts in 1 group(s), 313s, stopped early 30/30
+07:37:02   [adaptive_top1_p2_d128] window 8/9 [10,30): 30 prompts in 1 group(s), 320s, stopped early 30/30
+07:42:34   [adaptive_top1_p2_d128] window 9/9 [0,20): 30 prompts in 1 group(s), 332s, stopped early 29/30
+07:42:35    adaptive_top1_p2_d128: {"ndcg": [0.2819354492019318, 0.17378598443410162, 0.4053745421773015], "windows": 270, "decode_tokens": 102879, "peek_tokens": 2157, "mean_reasoning_tokens": 279.9111111111111, "frac_stopped_early": 0.9777777777777777, "frac_truncated": 0.0, "seconds": 2738.4889523983, "ndcg_diff_vs_full": [-0.0017065481225135043, -0.021170497087445662, 0.017686647424621012], "decode_tokens_saved_vs_full": 0.42191442137498947, "wallclock_saved_vs_full": -1.4036148301253806, "ndcg_diff_vs_fixed": {}}
+07:42:35 -- biology / fixed256 --
+07:44:38   [fixed256] window 1/9 [80,100): 30 prompts in 1 group(s), 123s, stopped early 30/30
+07:46:40   [fixed256] window 2/9 [70,90): 30 prompts in 1 group(s), 122s, stopped early 30/30
+07:48:47   [fixed256] window 3/9 [60,80): 30 prompts in 1 group(s), 126s, stopped early 30/30
+07:50:53   [fixed256] window 4/9 [50,70): 30 prompts in 1 group(s), 125s, stopped early 30/30
+07:53:08   [fixed256] window 5/9 [40,60): 30 prompts in 1 group(s), 134s, stopped early 29/30
+07:55:21   [fixed256] window 6/9 [30,50): 30 prompts in 1 group(s), 132s, stopped early 30/30
+07:57:32   [fixed256] window 7/9 [20,40): 30 prompts in 1 group(s), 131s, stopped early 30/30
+07:59:41   [fixed256] window 8/9 [10,30): 30 prompts in 1 group(s), 129s, stopped early 30/30
+08:01:57   [fixed256] window 9/9 [0,20): 30 prompts in 1 group(s), 135s, stopped early 30/30
+08:01:57    fixed256: {"ndcg": [0.27848833832216824, 0.16989392081758722, 0.40175238655437817], "windows": 270, "decode_tokens": 94195, "peek_tokens": 0, "mean_reasoning_tokens": 255.84814814814814, "frac_stopped_early": 0.9962962962962963, "frac_truncated": 0.0, "seconds": 1157.4256093502045, "ndcg_diff_vs_full": [-0.005153659002277062, -0.026216824370239464, 0.015742300462954342], "decode_tokens_saved_vs_full": 0.470710532969966, "wallclock_saved_vs_full": -0.015890663705123265}
+08:01:57 -- biology / adaptive_top3_p2_d128 --
+08:07:50   [adaptive_top3_p2_d128] window 1/9 [80,100): 30 prompts in 1 group(s), 352s, stopped early 28/30
+08:13:24   [adaptive_top3_p2_d128] window 2/9 [70,90): 30 prompts in 1 group(s), 333s, stopped early 28/30
+08:19:39   [adaptive_top3_p2_d128] window 3/9 [60,80): 30 prompts in 1 group(s), 375s, stopped early 25/30
+08:25:56   [adaptive_top3_p2_d128] window 4/9 [50,70): 30 prompts in 1 group(s), 377s, stopped early 23/30
+08:32:08   [adaptive_top3_p2_d128] window 5/9 [40,60): 30 prompts in 1 group(s), 371s, stopped early 29/30
+08:38:22   [adaptive_top3_p2_d128] window 6/9 [30,50): 30 prompts in 1 group(s), 374s, stopped early 27/30
+08:44:23   [adaptive_top3_p2_d128] window 7/9 [20,40): 30 prompts in 1 group(s), 360s, stopped early 20/30
+08:51:09   [adaptive_top3_p2_d128] window 8/9 [10,30): 30 prompts in 1 group(s), 406s, stopped early 26/30
+08:57:46   [adaptive_top3_p2_d128] window 9/9 [0,20): 30 prompts in 1 group(s), 396s, stopped early 23/30
+08:57:46    adaptive_top3_p2_d128: {"ndcg": [0.28830370665978555, 0.1776062280543024, 0.4124829489563793], "windows": 270, "decode_tokens": 131765, "peek_tokens": 12744, "mean_reasoning_tokens": 347.02962962962965, "frac_stopped_early": 0.8481481481481481, "frac_truncated": 0.0, "seconds": 3343.973773241043, "ndcg_diff_vs_full": [0.00466170933534023, -0.012578349026673007, 0.02173398161359402], "decode_tokens_saved_vs_full": 0.2596016070575675, "wallclock_saved_vs_full": -1.9350583816937976, "ndcg_diff_vs_fixed": {"fixed256": [0.009815368337617291, -0.018772909861159356, 0.03706950899168106]}}
+08:57:46 -- biology / fixed384 --
+09:00:04   [fixed384] window 1/9 [80,100): 30 prompts in 1 group(s), 137s, stopped early 27/30
+09:02:27   [fixed384] window 2/9 [70,90): 30 prompts in 1 group(s), 142s, stopped early 27/30
+09:04:51   [fixed384] window 3/9 [60,80): 30 prompts in 1 group(s), 143s, stopped early 27/30
+09:07:17   [fixed384] window 4/9 [50,70): 30 prompts in 1 group(s), 146s, stopped early 29/30
+09:09:37   [fixed384] window 5/9 [40,60): 30 prompts in 1 group(s), 139s, stopped early 27/30
+09:12:02   [fixed384] window 6/9 [30,50): 30 prompts in 1 group(s), 145s, stopped early 28/30
+09:14:31   [fixed384] window 7/9 [20,40): 30 prompts in 1 group(s), 148s, stopped early 27/30
+09:16:51   [fixed384] window 8/9 [10,30): 30 prompts in 1 group(s), 140s, stopped early 26/30
+09:19:24   [fixed384] window 9/9 [0,20): 30 prompts in 1 group(s), 153s, stopped early 26/30
+09:19:25    fixed384: {"ndcg": [0.2936767112650902, 0.185487407364569, 0.41826060752465555], "windows": 270, "decode_tokens": 127795, "peek_tokens": 0, "mean_reasoning_tokens": 380.18888888888887, "frac_stopped_early": 0.9037037037037037, "frac_truncated": 0.0, "seconds": 1292.8382713794708, "ndcg_diff_vs_full": [0.010034713940644919, -0.0015958606456345263, 0.024972979995106535], "decode_tokens_saved_vs_full": 0.281909364200826, "wallclock_saved_vs_full": -0.1347444872179966}
+09:19:25 {
+09:19:25 ===== earth_science =====
+09:19:38 -- earth_science / full --
+09:21:50   [full] window 1/9 [80,100): 30 prompts in 1 group(s), 131s, stopped early 0/30
+09:24:02   [full] window 2/9 [70,90): 30 prompts in 1 group(s), 131s, stopped early 0/30
+09:26:24   [full] window 3/9 [60,80): 30 prompts in 1 group(s), 141s, stopped early 0/30
+09:28:44   [full] window 4/9 [50,70): 30 prompts in 1 group(s), 139s, stopped early 0/30
+09:31:01   [full] window 5/9 [40,60): 30 prompts in 1 group(s), 136s, stopped early 0/30
+09:33:16   [full] window 6/9 [30,50): 30 prompts in 1 group(s), 134s, stopped early 0/30
+09:35:44   [full] window 7/9 [20,40): 30 prompts in 1 group(s), 147s, stopped early 0/30
+09:38:28   [full] window 8/9 [10,30): 30 prompts in 1 group(s), 163s, stopped early 0/30
+09:41:22   [full] window 9/9 [0,20): 30 prompts in 1 group(s), 173s, stopped early 0/30
+09:41:22    full: {"ndcg": [0.30538358593571313, 0.20037994525253874, 0.41606668580087225], "windows": 270, "decode_tokens": 186408, "peek_tokens": 0, "mean_reasoning_tokens": 591.3851851851852, "frac_stopped_early": 0.0, "frac_truncated": 0.0, "seconds": 1296.252295255661}
+09:41:22 -- earth_science / adaptive_top1_p2_d128 --
+09:46:26   [adaptive_top1_p2_d128] window 1/9 [80,100): 30 prompts in 1 group(s), 303s, stopped early 30/30
+09:52:14   [adaptive_top1_p2_d128] window 2/9 [70,90): 30 prompts in 1 group(s), 346s, stopped early 29/30
+09:57:33   [adaptive_top1_p2_d128] window 3/9 [60,80): 30 prompts in 1 group(s), 319s, stopped early 30/30
+10:03:38   [adaptive_top1_p2_d128] window 4/9 [50,70): 30 prompts in 1 group(s), 363s, stopped early 28/30
+10:10:13   [adaptive_top1_p2_d128] window 5/9 [40,60): 30 prompts in 2 group(s), 394s, stopped early 28/30
+10:17:03   [adaptive_top1_p2_d128] window 6/9 [30,50): 30 prompts in 2 group(s), 409s, stopped early 29/30
+10:24:01   [adaptive_top1_p2_d128] window 7/9 [20,40): 30 prompts in 2 group(s), 417s, stopped early 28/30
+10:30:57   [adaptive_top1_p2_d128] window 8/9 [10,30): 30 prompts in 2 group(s), 415s, stopped early 29/30
+10:38:09   [adaptive_top1_p2_d128] window 9/9 [0,20): 30 prompts in 2 group(s), 431s, stopped early 28/30
+10:38:10    adaptive_top1_p2_d128: {"ndcg": [0.30720399261769654, 0.19660260100036425, 0.4257750405028393], "windows": 270, "decode_tokens": 104423, "peek_tokens": 2157, "mean_reasoning_tokens": 285.5444444444444, "frac_stopped_early": 0.9592592592592593, "frac_truncated": 0.0, "seconds": 3399.4927644729614, "ndcg_diff_vs_full": [0.0018204066819834113, -0.029069064418860147, 0.029109744878772086], "decode_tokens_saved_vs_full": 0.43981481481481477, "wallclock_saved_vs_full": -1.6225548659896307, "ndcg_diff_vs_fixed": {}}
+10:38:10 -- earth_science / fixed256 --
+10:40:25   [fixed256] window 1/9 [80,100): 30 prompts in 1 group(s), 135s, stopped early 30/30
+10:42:44   [fixed256] window 2/9 [70,90): 30 prompts in 1 group(s), 138s, stopped early 30/30
+10:45:03   [fixed256] window 3/9 [60,80): 30 prompts in 1 group(s), 139s, stopped early 30/30
+10:47:33   [fixed256] window 4/9 [50,70): 30 prompts in 1 group(s), 149s, stopped early 30/30
+10:50:27   [fixed256] window 5/9 [40,60): 30 prompts in 2 group(s), 173s, stopped early 30/30
+10:53:14   [fixed256] window 6/9 [30,50): 30 prompts in 2 group(s), 167s, stopped early 30/30
+10:56:00   [fixed256] window 7/9 [20,40): 30 prompts in 2 group(s), 165s, stopped early 30/30
+10:58:45   [fixed256] window 8/9 [10,30): 30 prompts in 2 group(s), 164s, stopped early 30/30
+11:01:31   [fixed256] window 9/9 [0,20): 30 prompts in 2 group(s), 165s, stopped early 30/30
+11:01:31    fixed256: {"ndcg": [0.29887949869375713, 0.1900175474163552, 0.4182909291052688], "windows": 270, "decode_tokens": 94232, "peek_tokens": 0, "mean_reasoning_tokens": 256.0, "frac_stopped_early": 1.0, "frac_truncated": 0.0, "seconds": 1394.0356495380402, "ndcg_diff_vs_full": [-0.006504087241955945, -0.03502101171635764, 0.017737352286814407], "decode_tokens_saved_vs_full": 0.4944852152268143, "wallclock_saved_vs_full": -0.07543543385826235}
+11:01:31 -- earth_science / adaptive_top3_p2_d128 --
+11:08:27   [adaptive_top3_p2_d128] window 1/9 [80,100): 30 prompts in 1 group(s), 415s, stopped early 26/30
+11:16:40   [adaptive_top3_p2_d128] window 2/9 [70,90): 30 prompts in 1 group(s), 493s, stopped early 26/30
+11:24:46   [adaptive_top3_p2_d128] window 3/9 [60,80): 30 prompts in 1 group(s), 485s, stopped early 25/30
+11:33:51   [adaptive_top3_p2_d128] window 4/9 [50,70): 30 prompts in 1 group(s), 544s, stopped early 27/30
+11:42:06   [adaptive_top3_p2_d128] window 5/9 [40,60): 30 prompts in 2 group(s), 494s, stopped early 25/30
+11:50:39   [adaptive_top3_p2_d128] window 6/9 [30,50): 30 prompts in 2 group(s), 512s, stopped early 28/30
+11:59:41   [adaptive_top3_p2_d128] window 7/9 [20,40): 30 prompts in 2 group(s), 541s, stopped early 25/30
+12:08:02   [adaptive_top3_p2_d128] window 8/9 [10,30): 30 prompts in 2 group(s), 500s, stopped early 25/30
+12:17:04   [adaptive_top3_p2_d128] window 9/9 [0,20): 30 prompts in 2 group(s), 540s, stopped early 26/30
+12:17:04    adaptive_top3_p2_d128: {"ndcg": [0.31167785684972327, 0.2007789838197314, 0.43287623024420624], "windows": 270, "decode_tokens": 144565, "peek_tokens": 14418, "mean_reasoning_tokens": 388.2962962962963, "frac_stopped_early": 0.8629629629629629, "frac_truncated": 0.0, "seconds": 4524.581607341766, "ndcg_diff_vs_full": [0.006294270914010174, -0.030626307401503242, 0.04337278084806298], "decode_tokens_saved_vs_full": 0.22446997982919192, "wallclock_saved_vs_full": -2.4905100063482464, "ndcg_diff_vs_fixed": {"fixed256": [0.01279835815596612, -0.02773827689886012, 0.06600336813613536]}}
+12:17:04 -- earth_science / fixed384 --
+12:19:34   [fixed384] window 1/9 [80,100): 30 prompts in 1 group(s), 150s, stopped early 27/30
+12:22:07   [fixed384] window 2/9 [70,90): 30 prompts in 1 group(s), 152s, stopped early 27/30
+12:24:46   [fixed384] window 3/9 [60,80): 30 prompts in 1 group(s), 158s, stopped early 30/30
+12:27:29   [fixed384] window 4/9 [50,70): 30 prompts in 1 group(s), 162s, stopped early 29/30
+12:30:12   [fixed384] window 5/9 [40,60): 30 prompts in 1 group(s), 162s, stopped early 29/30
+12:33:30   [fixed384] window 6/9 [30,50): 30 prompts in 2 group(s), 197s, stopped early 30/30
+12:36:38   [fixed384] window 7/9 [20,40): 30 prompts in 2 group(s), 187s, stopped early 28/30
+12:39:52   [fixed384] window 8/9 [10,30): 30 prompts in 2 group(s), 193s, stopped early 27/30
+12:43:01   [fixed384] window 9/9 [0,20): 30 prompts in 2 group(s), 189s, stopped early 25/30
+12:43:02    fixed384: {"ndcg": [0.31158816604706874, 0.20249347101592335, 0.42818804643607666], "windows": 270, "decode_tokens": 128212, "peek_tokens": 0, "mean_reasoning_tokens": 381.52962962962965, "frac_stopped_early": 0.9333333333333333, "frac_truncated": 0.0, "seconds": 1549.8383259773254, "ndcg_diff_vs_full": [0.0062045801113556264, -0.01818783746120699, 0.026304698528362775], "decode_tokens_saved_vs_full": 0.3121969014205399, "wallclock_saved_vs_full": -0.19563014981713067}
+12:43:02 {
+12:43:02 ===== economics =====
+12:43:08 -- economics / full --
+12:46:17   [full] window 1/9 [80,100): 30 prompts in 1 group(s), 188s, stopped early 0/30
+12:49:44   [full] window 2/9 [70,90): 30 prompts in 1 group(s), 206s, stopped early 0/30
+12:53:04   [full] window 3/9 [60,80): 30 prompts in 1 group(s), 199s, stopped early 0/30
+12:56:17   [full] window 4/9 [50,70): 30 prompts in 1 group(s), 192s, stopped early 0/30
+12:59:26   [full] window 5/9 [40,60): 30 prompts in 1 group(s), 189s, stopped early 0/30
+13:02:52   [full] window 6/9 [30,50): 30 prompts in 1 group(s), 205s, stopped early 0/30
