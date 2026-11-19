@@ -1,11 +1,16 @@
 """Builds notebooks/rws_step3_kaggle.ipynb: a cell-free, run-top-to-bottom notebook for Kaggle background runs
 ("Save & Run All" or API push). It installs the known-good T4 stack, writes the tested rws/ package to disk, and runs
 rws.run_step3 in a fresh Python process (so no kernel restart is needed after pip replaces torch).
-Run: python tools/build_step3_notebook.py [MAX_QUERIES]"""
+Run: python tools/build_step3_notebook.py [MAX_QUERIES] [POLICIES] [NOTEBOOK_NAME]
+  e.g. python tools/build_step3_notebook.py 30 full,topfull_low0,topfull_low256 rws_step3b_position_kaggle"""
 import json, pathlib, sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 MAXQ = sys.argv[1] if len(sys.argv) > 1 else "30"
+POLS = sys.argv[2] if len(sys.argv) > 2 else ""          # empty: the runner's default POLICIES
+NBNAME = sys.argv[3] if len(sys.argv) > 3 else "rws_step3_kaggle"
+POL_TXT = ", ".join(f"`{p}`" for p in POLS.split(",")) if POLS else \
+    "`full`, `adaptive_top1_p2_d128`, `fixed256`, `adaptive_top3_p2_d128`, `fixed384`"
 MODULES = ["__init__.py", "prompts.py", "data.py", "metrics.py", "backend.py", "rerank.py", "early_exit.py",
            "compare.py", "t4_patch.py", "policies.py", "evaluate.py", "run_step3.py"]
 
@@ -17,7 +22,7 @@ def code(s): return {"cell_type": "code", "metadata": {}, "execution_count": Non
 cells = [md(f"""
 # Rank When Stable — Step 3: adaptive early exit vs fixed budgets (background run)
 ReasonRank-7B on BRIGHT (biology, earth_science, economics), {MAXQ} queries each, BM25 top-100, window 20 / step 10.
-Policies per subset: `full`, `adaptive_top1_p2_d128`, `fixed256`, `adaptive_top3_p2_d128`, `fixed384`
+Policies per subset: {POL_TXT}
 → paired evaluation (nDCG@10 with bootstrap CIs, decode tokens, wall-clock). Prefix caching off (faster on T4);
 up to 32 sequences at once. No new window starts after 11 h 15 min.
 Results: `/kaggle/working/rws3_out` (see `rws/run_step3.py` for the file layout).
@@ -64,7 +69,7 @@ def run(extra):
     for line in p.stdout:
         print(line, end="", flush=True)
     return p.wait()
-rc = run(["--no-prefix-caching"])
+rc = run(["--no-prefix-caching"]{' + ["--policies", "' + POLS + '"]' if POLS else ''})
 print("exit code", rc)
 """),
 code("""
@@ -79,6 +84,6 @@ for i, c in enumerate(cells):
     c["id"] = f"cell-{i:02d}"          # nbformat >= 4.5 wants cell ids (else MissingIDFieldWarning)
 nb = {"cells": cells, "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
                                    "language_info": {"name": "python"}}, "nbformat": 4, "nbformat_minor": 5}
-out = ROOT / "notebooks" / "rws_step3_kaggle.ipynb"
+out = ROOT / "notebooks" / f"{NBNAME}.ipynb"
 out.write_text(json.dumps(nb, indent=1))
-print("wrote", out, len(cells), "cells, max_queries =", MAXQ)
+print("wrote", out, len(cells), "cells, max_queries =", MAXQ, "| policies =", POLS or "default")
