@@ -11,6 +11,14 @@ class VLLMBackend:
                        gpu_memory_utilization=gpu_mem, seed=seed, trust_remote_code=True, **llm_kwargs)
         self.tokenizer = self.llm.get_tokenizer()
 
+    def kv_capacity_tokens(self):
+        """How many tokens fit in vLLM's KV cache (None if this vLLM version hides it)."""
+        try:
+            cc = self.llm.llm_engine.cache_config
+            return int(cc.num_gpu_blocks * cc.block_size)
+        except Exception:
+            return None
+
     def generate(self, prompt_ids_list, max_tokens, stop=None):
         """Greedy decode. Returns list of dicts: {token_ids, text, finish_reason}."""
         from vllm import SamplingParams

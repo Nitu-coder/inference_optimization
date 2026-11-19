@@ -33,3 +33,16 @@ python tools/build_notebook.py     # regenerate the notebook
 | `rws/rerank.py` | Full-reasoning sliding-window reranking that saves traces (resumable) |
 | `rws/probe.py` | Cuts each trace every Δ tokens and reads the interim ranking |
 | `rws/analysis.py` | Settle point, stop-rule simulation, approximate nDCG@10, go/no-go |
+
+## Step 3: adaptive early exit vs fixed budgets
+
+- Kaggle notebook: `notebooks/rws_step3_kaggle.ipynb`. Build it with `python tools/build_step3_notebook.py 30`. Accelerator: GPU T4 x2, Internet on.
+- Driver: `python -m rws.run_step3 OUT --max-queries 30`.
+- Policies are defined in `rws/policies.py`: `full`, `adaptive_top1_p2_d128`, `fixed256`, `adaptive_top3_p2_d128`, `fixed384`.
+- Evaluation: `rws/evaluate.py`.
+- Output layout:
+  - `rws3_out/<domain>/<policy>/{state.json,traces.jsonl}`
+  - `rws3_out/<domain>/evaluation.json`
+  - `rws3_out/results.json`
+  - `rws3_out/STATUS`
+- Saved results go in `results/step3/<date>-30q/`.
