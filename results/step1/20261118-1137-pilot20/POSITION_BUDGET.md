@@ -19,6 +19,6 @@ approximation, to be confirmed with a real run of policy `topfull_low0` / `topfu
 All 95% CIs for the "top full" policies include 0 or sit within about 0.02 of it.
 
 **Reading.** Reasoning adds about +0.01 to +0.026 nDCG@10 over no thinking. Almost all of that gain comes from the top
-window. Thinking only there keeps 75–90% of the gain at about 10% of the reasoning tokens. This also needs no peeks
+window. Thinking only there keeps about 70–90% of the gain at about 10% of the reasoning tokens. This also needs no peeks
 and no extra model calls, so unlike the adaptive peek rule it should save real wall-clock time on any GPU. The lower
 windows become plain short answers.
