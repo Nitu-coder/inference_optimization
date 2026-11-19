@@ -84,7 +84,7 @@ def main():
             for pol in policies:
                 log(f"-- {dom} / {pol} --")
                 states[pol] = run_policy(backend, tok, queries, corpus, runs, f"{d}/{pol}", pol, w=W, s=S,
-                                         max_len=DOC_MAXLEN, reasoning_maxlen=RMAX, max_seqs=max_seqs,
+                                         max_len=DOC_MAXLEN, reasoning_maxlen=RMAX, max_seqs=max_seqs, group_for_cache=use_pc,
                                          deadline=args.deadline, log=log)
                 traces[pol] = load_policy_traces(f"{d}/{pol}")
                 ev = evaluate_domain(queries, runs, states, traces)

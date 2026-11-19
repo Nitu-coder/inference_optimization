@@ -82,3 +82,15 @@ def test_deadline_stops_at_window_boundary_and_resumes():
                    log=lambda *a: None)
     st = run_policy(ChunkedFake(tok), tok, queries, corpus, runs, d, "fixed256", max_len=64, log=lambda *a: None)
     assert st["done_windows"] == 3 and len(load_policy_traces(d)) == 9
+
+
+def test_no_grouping_without_prefix_cache():
+    class Cap(ChunkedFake):
+        def kv_capacity_tokens(self): return 1          # would force one item per group
+    tok = CharTok()
+    queries, corpus, runs = _data()
+    f1, f2 = Cap(tok), Cap(tok)
+    run_policy(f1, tok, queries, corpus, runs, tempfile.mkdtemp(), "fixed256", max_len=64, log=lambda *a: None)
+    run_policy(f2, tok, queries, corpus, runs, tempfile.mkdtemp(), "fixed256", max_len=64, group_for_cache=False,
+               log=lambda *a: None)
+    assert max(n for n, _ in f1.calls) == 1 and min(n for n, _ in f2.calls) == 3

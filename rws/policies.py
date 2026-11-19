@@ -12,6 +12,9 @@ so the prefix cache was evicted between calls and each 128-token chunk re-prefil
 which made early exit slower than full reasoning. Here, multi-call policies run in groups sized to the KV
 cache (backend.kv_capacity_tokens()), so every chunk/peek/answer call re-uses the cached prompt and only
 prefills the new tokens. The full policy is one call per window, so it gets all prompts at once (its best case).
+Without prefix caching (group_for_cache=False) there is nothing to re-use, and groups only cost throughput: decoding on
+T4 is memory-bound, so running 3 groups one after another takes ~3x the decode steps of one batch. Then every policy
+sends all windows in one lock-step batch.
 
 Output per policy directory: state.json (rankings, done_windows, window_seconds) and traces.jsonl
 (one line per (query, window)). Resumable: a window is saved once all its groups are done."""
@@ -110,7 +113,8 @@ def _run_group(backend, tokenizer, items, pol, reasoning_maxlen, answer_max_toke
 
 
 def run_policy(backend, tokenizer, queries, corpus, runs, out_dir, policy, *, w=20, s=10, max_len=512,
-               reasoning_maxlen=3072, answer_max_tokens=200, max_seqs=16, reserve=1024, deadline=None, log=print):
+               reasoning_maxlen=3072, answer_max_tokens=200, max_seqs=16, reserve=1024, group_for_cache=True,
+               deadline=None, log=print):
     pol = parse_policy(policy, reasoning_maxlen)
     os.makedirs(out_dir, exist_ok=True)
     state_path, trace_path = f"{out_dir}/state.json", f"{out_dir}/traces.jsonl"
@@ -135,8 +139,8 @@ def run_policy(backend, tokenizer, queries, corpus, runs, out_dir, policy, *, w=
             items[qid] = {"qid": qid, "wdocs": wdocs, "pids": tokenizer.encode(prompt, add_special_tokens=False),
                           "out": [], "mode": "think", "peeks": [], "peek_tokens": 0, "reasoning_tokens": None}
         qids = list(items)
-        if pol["kind"] == "full":
-            groups = [qids]
+        if pol["kind"] == "full" or not group_for_cache:
+            groups = [qids]       # one lock-step batch: vLLM keeps as many sequences running as fit
         else:
             groups = make_groups(qids, {q: len(items[q]["pids"]) for q in qids}, capacity, max_seqs, reserve)
         t0 = time.time()
