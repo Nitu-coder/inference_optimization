@@ -69,6 +69,8 @@ for f in ["STATUS", "results.json"]:
     print(f, ":", open(p).read() if os.path.exists(p) else "missing")
 !cd /kaggle/working && zip -qr rws3_out.zip rws3_out && ls -lh rws3_out.zip
 """)]
+for i, c in enumerate(cells):
+    c["id"] = f"cell-{i:02d}"          # nbformat >= 4.5 wants cell ids (else MissingIDFieldWarning)
 nb = {"cells": cells, "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
                                    "language_info": {"name": "python"}}, "nbformat": 4, "nbformat_minor": 5}
 out = ROOT / "notebooks" / "rws_step3_kaggle.ipynb"
