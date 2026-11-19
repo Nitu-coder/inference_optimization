@@ -18,8 +18,8 @@ cells = [md(f"""
 # Rank When Stable — Step 3: adaptive early exit vs fixed budgets (background run)
 ReasonRank-7B on BRIGHT (biology, earth_science, economics), {MAXQ} queries each, BM25 top-100, window 20 / step 10.
 Policies per subset: `full`, `adaptive_top1_p2_d128`, `fixed256`, `adaptive_top3_p2_d128`, `fixed384`
-→ paired evaluation (nDCG@10 with bootstrap CIs, decode tokens, wall-clock). Multi-call policies run in groups that
-fit the KV cache, so the prefix cache is reused. No new window starts after 11 h 15 min.
+→ paired evaluation (nDCG@10 with bootstrap CIs, decode tokens, wall-clock). Prefix caching off (faster on T4);
+up to 32 sequences at once. No new window starts after 11 h 15 min.
 Results: `/kaggle/working/rws3_out` (see `rws/run_step3.py` for the file layout).
 """),
 code("""
@@ -40,8 +40,9 @@ code("import os; os.makedirs('/tmp/rws_code/rws', exist_ok=True)")]
 for m in MODULES:
     cells.append(code(f"%%writefile /tmp/rws_code/rws/{m}\n" + (ROOT / "rws" / m).read_text()))
 cells += [code(f"""
-# 2) run in a fresh Python process; if the patched prefix-caching kernel fails before the smoke test passes,
-#    retry once without prefix caching
+# 2) run in a fresh Python process. Prefix caching stays OFF on T4: with it on, every prompt (they all share the
+#    system prompt) goes through the patched small-tile prefix-prefill kernel, which made prefill ~2.5x slower
+#    (see results/step3/20261119-prefixcache-partial).
 import subprocess, os, sys
 OUT = "/kaggle/working/rws3_out"
 # resume: if an earlier run's output is attached as input (Add Input -> this notebook's previous version),
@@ -63,10 +64,7 @@ def run(extra):
     for line in p.stdout:
         print(line, end="", flush=True)
     return p.wait()
-rc = run([])
-if rc != 0 and not os.path.exists(f"{{OUT}}/SMOKE_OK"):
-    print("prefix caching failed on this GPU -> retrying without it", flush=True)
-    rc = run(["--no-prefix-caching"])
+rc = run(["--no-prefix-caching"])
 print("exit code", rc)
 """),
 code("""

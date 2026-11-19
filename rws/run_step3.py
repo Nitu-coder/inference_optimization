@@ -31,6 +31,7 @@ def main():
     ap.add_argument("--domains", default="biology,earth_science,economics")
     ap.add_argument("--policies", default=",".join(POLICIES))
     ap.add_argument("--deadline", type=float, default=None, help="unix time after which no new window starts")
+    ap.add_argument("--max-num-seqs", type=int, default=None, help="default: 32 without prefix caching, else 16")
     ap.add_argument("--model", default="liuwenhan/reasonrank-7B")
     args = ap.parse_args()
     out = args.out
@@ -40,6 +41,7 @@ def main():
     assert policies[0] == "full", "full must run first: the other policies are compared with it"
 
     use_pc = not args.no_prefix_caching
+    max_seqs = args.max_num_seqs or (16 if use_pc else 32)
     if use_pc:
         from rws.t4_patch import patch_prefix_prefill_for_t4
         log("T4 prefix-prefill patch:", patch_prefix_prefill_for_t4())
@@ -52,7 +54,7 @@ def main():
     cfg = pick_gpu_config(t4_prefix_caching=use_pc)
     log("gpu config:", cfg)
     backend = VLLMBackend(args.model, tp=cfg["tp"], dtype=cfg["dtype"], max_model_len=W * DOC_MAXLEN + RMAX + 1024,
-                          gpu_mem=0.85, max_num_seqs=16, **cfg["llm_kwargs"])
+                          gpu_mem=0.85, max_num_seqs=max_seqs, **cfg["llm_kwargs"])
     tok = backend.tokenizer
     cap = backend.kv_capacity_tokens()
     log("KV cache capacity (tokens):", cap)
@@ -64,7 +66,7 @@ def main():
     open(f"{out}/SMOKE_OK", "w").write(json.dumps({**cfg, "kv_capacity_tokens": cap}, default=str))
     save_json({"model": args.model, "max_queries": args.max_queries, "domains": args.domains.split(","),
                "policies": policies, "window": W, "stride": S, "doc_maxlen": DOC_MAXLEN, "reasoning_maxlen": RMAX,
-               "prefix_caching": use_pc, "max_num_seqs": 16, "gpu_mem": 0.85, "deadline": args.deadline,
+               "prefix_caching": use_pc, "max_num_seqs": max_seqs, "gpu_mem": 0.85, "deadline": args.deadline,
                "gpu": cfg}, f"{out}/config.json")
 
     results = load_json(f"{out}/results.json") or {}
@@ -82,7 +84,8 @@ def main():
             for pol in policies:
                 log(f"-- {dom} / {pol} --")
                 states[pol] = run_policy(backend, tok, queries, corpus, runs, f"{d}/{pol}", pol, w=W, s=S,
-                                         max_len=DOC_MAXLEN, reasoning_maxlen=RMAX, deadline=args.deadline, log=log)
+                                         max_len=DOC_MAXLEN, reasoning_maxlen=RMAX, max_seqs=max_seqs,
+                                         deadline=args.deadline, log=log)
                 traces[pol] = load_policy_traces(f"{d}/{pol}")
                 ev = evaluate_domain(queries, runs, states, traces)
                 save_json(ev, f"{d}/evaluation.json")
