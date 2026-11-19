@@ -44,6 +44,14 @@ cells += [code(f"""
 #    retry once without prefix caching
 import subprocess, os, sys
 OUT = "/kaggle/working/rws3_out"
+# resume: if an earlier run's output is attached as input (Add Input -> this notebook's previous version),
+# copy it into place; the runner skips every window that is already saved
+import glob, shutil
+if not os.path.exists(f"{{OUT}}/config.json"):
+    prev = sorted(glob.glob("/kaggle/input/**/rws3_out/config.json", recursive=True))
+    if prev:
+        shutil.copytree(os.path.dirname(prev[0]), OUT, dirs_exist_ok=True)
+        print("resuming from", os.path.dirname(prev[0]), flush=True)
 DEADLINE = T_START + 11.25 * 3600
 env = dict(os.environ, PYTHONPATH="/tmp/pylibs:/tmp/rws_code", JAX_PLATFORMS="cpu",
            XLA_PYTHON_CLIENT_PREALLOCATE="false", VLLM_USE_V1="0", VLLM_WORKER_MULTIPROC_METHOD="spawn")
