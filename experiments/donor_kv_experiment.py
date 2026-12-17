@@ -40,6 +40,7 @@ Usage:
 """
 import argparse
 import json
+import random
 import sys
 from dataclasses import dataclass, field
 
@@ -159,6 +160,8 @@ class TokenRecord:
     deep_proj_key_sim: float
     deep_own_value_sim: float
     deep_donor_value_sim: float
+    random_donor: int = None
+    deep_random_key_sim: float = None
 
 
 @dataclass
@@ -184,7 +187,7 @@ def select_donor(check_keys_prerope, t, window, num_sinks):
 
 
 def run_experiment(model, config, input_ids, exit_layer_fracs, window,
-                    num_sinks, tau_values):
+                    num_sinks, tau_values, random_seed=0):
     device = input_ids.device
     dtype = next(model.parameters()).dtype
     seq_len = input_ids.shape[1]
@@ -232,6 +235,8 @@ def run_experiment(model, config, input_ids, exit_layer_fracs, window,
         proj = layer.self_attn.v_proj(normed)
         return proj.view(num_kv_heads, head_dim)
 
+    rng = random.Random(random_seed)
+
     results = []
     for frac in exit_layer_fracs:
         e = max(1, min(num_layers - 1, round(frac * num_layers)))
@@ -246,11 +251,16 @@ def run_experiment(model, config, input_ids, exit_layer_fracs, window,
             if donor is None:
                 continue
 
+            candidates = [d for d in range(max(num_sinks, t - window), t)]
+            random_donor = rng.choice(candidates) if candidates else None
+
             h_exit = hidden_states[e][0, t, :]  # input to layer e == exit-time state
             cos_t, sin_t = get_cos_sin(rotary, t, head_dim, dtype, device)
             cos_d, sin_d = get_cos_sin(rotary, donor, head_dim, dtype, device)
+            if random_donor is not None and random_donor != donor:
+                cos_r, sin_r = get_cos_sin(rotary, random_donor, head_dim, dtype, device)
 
-            borrow_key_sims, proj_key_sims = [], []
+            borrow_key_sims, proj_key_sims, random_key_sims = [], [], []
             own_val_sims, donor_val_sims = [], []
             for l in range(e, num_layers):
                 true_key = cached_key(l, t)
@@ -260,6 +270,15 @@ def run_experiment(model, config, input_ids, exit_layer_fracs, window,
                 k_unrot = rope_inverse(k_donor_raw, cos_d, sin_d)
                 borrowed_key = rope_apply(k_unrot, cos_t, sin_t)
                 borrow_key_sims.append(per_head_cosine(borrowed_key, true_key))
+
+                if random_donor is not None:
+                    if random_donor == donor:
+                        random_key_sims.append(borrow_key_sims[-1])
+                    else:
+                        k_rand_raw = cached_key(l, random_donor)
+                        k_rand_unrot = rope_inverse(k_rand_raw, cos_r, sin_r)
+                        random_key = rope_apply(k_rand_unrot, cos_t, sin_t)
+                        random_key_sims.append(per_head_cosine(random_key, true_key))
 
                 proj_key = projected_key(l, t, h_exit)
                 proj_key_sims.append(per_head_cosine(proj_key, true_key))
@@ -276,6 +295,8 @@ def run_experiment(model, config, input_ids, exit_layer_fracs, window,
                 deep_proj_key_sim=sum(proj_key_sims) / len(proj_key_sims),
                 deep_own_value_sim=sum(own_val_sims) / len(own_val_sims),
                 deep_donor_value_sim=sum(donor_val_sims) / len(donor_val_sims),
+                random_donor=random_donor,
+                deep_random_key_sim=(sum(random_key_sims) / len(random_key_sims)) if random_key_sims else None,
             ))
 
         result = ExitLayerResult(exit_layer=e, num_tokens=len(records), records=records)
