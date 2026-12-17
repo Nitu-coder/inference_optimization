@@ -1,0 +1,26 @@
+04:03:53 KV cache capacity (tokens): 144816
+04:04:05 smoke test ok: '<think> Okay, let me try to figure this out. The user is ask'
+04:04:05 ===== biology =====
+04:04:44 -- biology / full --
+04:11:43   [full] window 1/9 [80,100): 30 prompts in 1 group(s), 419s, stopped early 0/30
+04:18:24   [full] window 2/9 [70,90): 30 prompts in 1 group(s), 400s, stopped early 0/30
+04:24:55   [full] window 3/9 [60,80): 30 prompts in 1 group(s), 391s, stopped early 0/30
+04:31:31   [full] window 4/9 [50,70): 30 prompts in 1 group(s), 396s, stopped early 0/30
+04:38:19   [full] window 5/9 [40,60): 30 prompts in 1 group(s), 408s, stopped early 0/30
+04:45:11   [full] window 6/9 [30,50): 30 prompts in 1 group(s), 411s, stopped early 0/30
+04:52:11   [full] window 7/9 [20,40): 30 prompts in 1 group(s), 420s, stopped early 0/30
+04:59:27   [full] window 8/9 [10,30): 30 prompts in 1 group(s), 435s, stopped early 0/30
+05:07:27   [full] window 9/9 [0,20): 30 prompts in 1 group(s), 480s, stopped early 0/30
+05:07:27 -- biology / adaptive_top1_p2_d128 --
+05:13:43   [adaptive_top1_p2_d128] window 1/9 [80,100): 30 prompts in 2 group(s), 376s, stopped early 30/30
+05:20:37   [adaptive_top1_p2_d128] window 2/9 [70,90): 30 prompts in 2 group(s), 414s, stopped early 29/30
+05:27:28   [adaptive_top1_p2_d128] window 3/9 [60,80): 30 prompts in 2 group(s), 410s, stopped early 29/30
+05:34:35   [adaptive_top1_p2_d128] window 4/9 [50,70): 30 prompts in 2 group(s), 427s, stopped early 28/30
+05:41:22   [adaptive_top1_p2_d128] window 5/9 [40,60): 30 prompts in 2 group(s), 407s, stopped early 28/30
+05:48:15   [adaptive_top1_p2_d128] window 6/9 [30,50): 30 prompts in 2 group(s), 413s, stopped early 30/30
+05:55:28   [adaptive_top1_p2_d128] window 7/9 [20,40): 30 prompts in 2 group(s), 432s, stopped early 30/30
+06:02:46   [adaptive_top1_p2_d128] window 8/9 [10,30): 30 prompts in 2 group(s), 438s, stopped early 29/30
+06:11:16   [adaptive_top1_p2_d128] window 9/9 [0,20): 30 prompts in 2 group(s), 509s, stopped early 28/30
+06:11:16 -- biology / fixed256 --
+06:16:57   [fixed256] window 1/9 [80,100): 30 prompts in 2 group(s), 340s, stopped early 30/30
+06:22:59   [fixed256] window 2/9 [70,90): 30 prompts in 2 group(s), 362s, stopped early 30/30
