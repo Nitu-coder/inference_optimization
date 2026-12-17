@@ -49,6 +49,18 @@ that mirrors the Llama decoder-layer layout (Llama, Qwen2, Mistral, and
 similar — i.e. the models named in the design doc: Llama-3-8B, Qwen2.5-7B,
 Mistral-7B, Llama-3.2-3B).
 
+## Real-model result (first one)
+
+A real-model run now exists: see
+[`PHASE0_REAL_RESULTS.md`](PHASE0_REAL_RESULTS.md), with raw output in
+`donor_kv_results.qwen05b.json` (SQL prompt) and
+`donor_kv_results.qwen05b.general_text.json` (general-text prompt), both
+against Qwen2.5-0.5B-Instruct. Short version: the own-state-value-vs-donor-
+value split holds up perfectly (8/8), and donor-key borrowing clears the
+design doc's go/no-go bar reliably only at the shallowest exit layer tested
+(25% depth) — not an unconditional yes. Read the full writeup before citing
+a number from this.
+
 ## Why the demo run isn't a real result
 
 This sandbox has no network access to huggingface.co (org egress policy), so

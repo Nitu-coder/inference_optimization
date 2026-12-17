@@ -1,0 +1,180 @@
+{
+  "exit_layers": [
+    {
+      "exit_layer": 6,
+      "num_tokens": 21,
+      "spearman_check_vs_deep_borrow_sim": 0.7467532467532467,
+      "mean_own_state_value_sim": 0.5150124925686411,
+      "mean_donor_copy_value_sim": 0.41620474639619703,
+      "value_split_confirmed": true,
+      "tau_sweep": {
+        "0.6": {
+          "eligible_fraction": 1.0,
+          "borrow_beats_projection_win_rate": 1.0
+        },
+        "0.65": {
+          "eligible_fraction": 1.0,
+          "borrow_beats_projection_win_rate": 1.0
+        },
+        "0.7": {
+          "eligible_fraction": 1.0,
+          "borrow_beats_projection_win_rate": 1.0
+        },
+        "0.75": {
+          "eligible_fraction": 1.0,
+          "borrow_beats_projection_win_rate": 1.0
+        },
+        "0.8": {
+          "eligible_fraction": 0.9523809523809523,
+          "borrow_beats_projection_win_rate": 1.0
+        },
+        "0.85": {
+          "eligible_fraction": 0.7619047619047619,
+          "borrow_beats_projection_win_rate": 1.0
+        },
+        "0.9": {
+          "eligible_fraction": 0.2857142857142857,
+          "borrow_beats_projection_win_rate": 1.0
+        },
+        "0.95": {
+          "eligible_fraction": 0.0,
+          "borrow_beats_projection_win_rate": null
+        }
+      },
+      "first_passing_tau": 0.6
+    },
+    {
+      "exit_layer": 10,
+      "num_tokens": 21,
+      "spearman_check_vs_deep_borrow_sim": 0.48441558441558447,
+      "mean_own_state_value_sim": 0.6818317476989461,
+      "mean_donor_copy_value_sim": 0.3723994277569712,
+      "value_split_confirmed": true,
+      "tau_sweep": {
+        "0.6": {
+          "eligible_fraction": 0.9523809523809523,
+          "borrow_beats_projection_win_rate": 0.55
+        },
+        "0.65": {
+          "eligible_fraction": 0.9523809523809523,
+          "borrow_beats_projection_win_rate": 0.55
+        },
+        "0.7": {
+          "eligible_fraction": 0.8571428571428571,
+          "borrow_beats_projection_win_rate": 0.5555555555555556
+        },
+        "0.75": {
+          "eligible_fraction": 0.7142857142857143,
+          "borrow_beats_projection_win_rate": 0.6666666666666666
+        },
+        "0.8": {
+          "eligible_fraction": 0.47619047619047616,
+          "borrow_beats_projection_win_rate": 0.7
+        },
+        "0.85": {
+          "eligible_fraction": 0.19047619047619047,
+          "borrow_beats_projection_win_rate": 1.0
+        },
+        "0.9": {
+          "eligible_fraction": 0.0,
+          "borrow_beats_projection_win_rate": null
+        },
+        "0.95": {
+          "eligible_fraction": 0.0,
+          "borrow_beats_projection_win_rate": null
+        }
+      },
+      "first_passing_tau": null
+    },
+    {
+      "exit_layer": 12,
+      "num_tokens": 21,
+      "spearman_check_vs_deep_borrow_sim": 0.40259740259740256,
+      "mean_own_state_value_sim": 0.7526808403550632,
+      "mean_donor_copy_value_sim": 0.3630484113366239,
+      "value_split_confirmed": true,
+      "tau_sweep": {
+        "0.6": {
+          "eligible_fraction": 0.9523809523809523,
+          "borrow_beats_projection_win_rate": 0.6
+        },
+        "0.65": {
+          "eligible_fraction": 0.8095238095238095,
+          "borrow_beats_projection_win_rate": 0.6470588235294118
+        },
+        "0.7": {
+          "eligible_fraction": 0.6666666666666666,
+          "borrow_beats_projection_win_rate": 0.6428571428571429
+        },
+        "0.75": {
+          "eligible_fraction": 0.5238095238095238,
+          "borrow_beats_projection_win_rate": 0.6363636363636364
+        },
+        "0.8": {
+          "eligible_fraction": 0.2857142857142857,
+          "borrow_beats_projection_win_rate": 0.8333333333333334
+        },
+        "0.85": {
+          "eligible_fraction": 0.047619047619047616,
+          "borrow_beats_projection_win_rate": 1.0
+        },
+        "0.9": {
+          "eligible_fraction": 0.0,
+          "borrow_beats_projection_win_rate": null
+        },
+        "0.95": {
+          "eligible_fraction": 0.0,
+          "borrow_beats_projection_win_rate": null
+        }
+      },
+      "first_passing_tau": null
+    },
+    {
+      "exit_layer": 14,
+      "num_tokens": 21,
+      "spearman_check_vs_deep_borrow_sim": 0.6337662337662338,
+      "mean_own_state_value_sim": 0.7843035827080408,
+      "mean_donor_copy_value_sim": 0.4085116649379155,
+      "value_split_confirmed": true,
+      "tau_sweep": {
+        "0.6": {
+          "eligible_fraction": 1.0,
+          "borrow_beats_projection_win_rate": 0.6190476190476191
+        },
+        "0.65": {
+          "eligible_fraction": 1.0,
+          "borrow_beats_projection_win_rate": 0.6190476190476191
+        },
+        "0.7": {
+          "eligible_fraction": 1.0,
+          "borrow_beats_projection_win_rate": 0.6190476190476191
+        },
+        "0.75": {
+          "eligible_fraction": 1.0,
+          "borrow_beats_projection_win_rate": 0.6190476190476191
+        },
+        "0.8": {
+          "eligible_fraction": 1.0,
+          "borrow_beats_projection_win_rate": 0.6190476190476191
+        },
+        "0.85": {
+          "eligible_fraction": 0.7142857142857143,
+          "borrow_beats_projection_win_rate": 0.7333333333333333
+        },
+        "0.9": {
+          "eligible_fraction": 0.3333333333333333,
+          "borrow_beats_projection_win_rate": 1.0
+        },
+        "0.95": {
+          "eligible_fraction": 0.0,
+          "borrow_beats_projection_win_rate": null
+        }
+      },
+      "first_passing_tau": 0.6
+    }
+  ],
+  "go_no_go": "GO",
+  "model": "Qwen/Qwen2.5-0.5B-Instruct (GGUF Q5_K_M, via Nitu-coder/partial_caching release asset)",
+  "seq_len": 24,
+  "mode": "pretrained"
+}
