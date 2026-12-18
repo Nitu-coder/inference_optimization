@@ -31,6 +31,20 @@ Three mechanisms, tested separately so far:
    sliding window (the one that actually writes the final top-10) gets full
    reasoning; lower windows get little or none.
 
+## Phase tracker
+
+Update this table whenever a phase's status changes — it's the one place
+to look for "where are we" without reading the whole file.
+
+| Phase | What | Status | Verdict so far |
+|---|---|---|---|
+| **0** — offline feasibility | Replay saved traces (Step 1): does the ranking settle early? Simulate the position budget. | ✅ Done | Score settles early, exact order doesn't; position budget looks strong *in simulation* |
+| **1** — real online runs | Steps 2–3: real vLLM early exit (peek-based adaptive stop + fixed budgets), live on Kaggle T4. | ✅ Done | Token savings real; adaptive ≈ fixed (no proven edge); wall-clock *slower* both times |
+| **1.5** — real position-budget run | `topfull_low0`/`topfull_low256` for real (not simulated), same 3 domains, 30q each, via direct Kaggle API push. | 🔄 **Running** — kernel [`nitugaur/rank-when-stable-step3b-position`](https://www.kaggle.com/code/nitugaur/rank-when-stable-step3b-position), started 2026-12-18, auto-tracked every ~45 min | Pending — this is the result that decides whether the paper direction holds |
+| **2** — combined method | Position gate (which windows think) + within-window stop rule (how much) as one compound policy. | ⬜ Not started | Blocked on 1.5's result |
+| **3** — generalization (RQ4) | Best policy from Phase 2 on a pointwise reranker (Rank1-7B) + TREC DL19/20. | ⬜ Not started | Blocked on Phase 2 |
+| **4** — write-up | Ablations (probe type/Δ/`P`/agreement metric/budget schedule), then writing. | ⬜ Not started | Target: ~14 Jan abstract / ~21 Jan full paper |
+
 ## Phase 0 — offline feasibility (Step 1)
 
 `results/step1/20261118-1137-pilot20/` — 20 queries × 3 BRIGHT subsets
@@ -149,11 +163,14 @@ materialized rather than hypothetical.
 
 ## To-do / future phases
 
-- **Phase 1.5 (next, highest priority):** run `topfull_low0` and
-  `topfull_low256` for real on Kaggle (notebook already exists:
-  `notebooks/rws_step3b_position_kaggle.ipynb`), biology + earth_science +
-  economics, ≥30 queries each, with the wall-clock fix from Novelty item 3
-  applied at the same time so the latency number is finally meaningful.
+- **Phase 1.5 (running — see Phase tracker above):** `topfull_low0` and
+  `topfull_low256` for real on Kaggle, biology + earth_science + economics,
+  30 queries each (`notebooks/rws_step3b_position_kaggle.ipynb`, pushed via
+  direct Kaggle API as kernel `rank-when-stable-step3b-position`). Already
+  uses the wall-clock fix from Novelty item 3 (`--no-prefix-caching`,
+  single-batch grouping) so the latency number should finally be
+  meaningful. Being polled automatically; this doc's Phase tracker and
+  Novelty section get updated once it finishes.
 - **Phase 2 (combined method):** implement the position-gate +
   within-window-stop combination (Novelty item 2) and evaluate it against
   the Phase 1.5 position-only result and the Step 3 fixed-budget baselines.
