@@ -40,8 +40,8 @@ to look for "where are we" without reading the whole file.
 |---|---|---|---|
 | **0** — offline feasibility | Replay saved traces (Step 1): does the ranking settle early? Simulate the position budget. | ✅ Done | Score settles early, exact order doesn't; position budget looks strong *in simulation* |
 | **1** — real online runs | Steps 2–3: real vLLM early exit (peek-based adaptive stop + fixed budgets), live on Kaggle T4. | ✅ Done | Token savings real; adaptive ≈ fixed (no proven edge); wall-clock *slower* both times |
-| **1.5** — real position-budget run | `topfull_low0`/`topfull_low256` for real (not simulated), same 3 domains, 30q each, via direct Kaggle API push. | 🔄 **Running** — kernel [`nitugaur/rank-when-stable-step3b-position`](https://www.kaggle.com/code/nitugaur/rank-when-stable-step3b-position), started 2026-12-18, auto-tracked every ~45 min | Pending — this is the result that decides whether the paper direction holds |
-| **2** — combined method | Position gate (which windows think) + within-window stop rule (how much) as one compound policy. | ⬜ Not started | Blocked on 1.5's result |
+| **1.5** — real position-budget run | `topfull_low0`/`topfull_low256` for real (not simulated), same 3 domains, 30q each, via direct Kaggle API push. | ✅ **Done** (2026-12-18, kernel [`rank-when-stable-step3b-position`](https://www.kaggle.com/code/nitugaur/rank-when-stable-step3b-position)) | **On track** — `topfull_low0` clears every pre-registered bar on all 3 domains, including the first real wall-clock win (+41–45%). `topfull_low256` does not work (see below). |
+| **2** — combined method | Within-window stop rule applied *only inside the top window* (on top of `topfull_low0`, not instead of it) — see revised plan below. | ⬜ Not started | Ready to start |
 | **3** — generalization (RQ4) | Best policy from Phase 2 on a pointwise reranker (Rank1-7B) + TREC DL19/20. | ⬜ Not started | Blocked on Phase 2 |
 | **4** — write-up | Ablations (probe type/Δ/`P`/agreement metric/budget schedule), then writing. | ⬜ Not started | Target: ~14 Jan abstract / ~21 Jan full paper |
 
@@ -103,6 +103,36 @@ complete at 30 queries each, economics partial):
   finish). The bottleneck is prefill, not decoding: every policy re-pays a
   ~10k-token prefill per extra `generate` call.
 
+## Phase 1.5 — real position-budget run (CONFIRMED, not simulated)
+
+`results/step3/` (pulled directly from the Kaggle kernel's output via the
+Kaggle API, not a git-push from the notebook — the notebook's own push cell
+failed on a missing `GITHUB_TOKEN` secret, but the actual experiment ran to
+completion: `STATUS: ALL_DONE`, ~2.96 GPU-hours, all 3 domains × 3 policies
+on a T4×2). `topfull_low0` vs. `full`, paired, 30 queries/domain:
+
+| Domain | ΔnDCG@10 [95% CI] | Token savings | Wall-clock |
+|---|---|---|---|
+| biology | −0.0080 [−0.041, +0.023] | 71.5% | **+41.3% faster** |
+| earth_science | −0.0123 [−0.047, +0.020] | 74.1% | **+45.3% faster** |
+| economics | −0.0075 [−0.050, +0.032] | 75.5% | **+44.6% faster** |
+
+Every pre-registered bar clears, on all 3 domains: accuracy CI includes 0,
+token savings well above 60% (a bit under the 88–90% from Step 1's
+simulated replay, as expected — the replay assumed stale window ordering),
+and — for the first time in the whole project — **wall-clock is a real,
+substantial win**, not a loss. Steps 2 and 3 were both slower than full
+reasoning; this is the first policy that is actually faster.
+
+`topfull_low256` (full reasoning in the top window, 256-token-capped
+reasoning in the rest, rather than none) does **not** work: wall-clock is
+slower than full on all 3 domains (−2.6%, −4.2%, −14.0%), and economics
+shows a real accuracy loss (ΔnDCG −0.037 [−0.064, −0.014], CI entirely
+negative). The forced-answer call that a non-zero low-window budget still
+needs costs more than the budget saves. **`topfull_low0` — skip lower
+windows' reasoning entirely, no budget to manage — is the policy that
+actually works**, and it's also the simpler one to describe in a paper.
+
 ## Novelty check — current strength and how to raise it
 
 Re-reading `sigir2027_idea.md` section 4 against what's actually been
@@ -111,10 +141,12 @@ measured:
 **What's working:** the position-aware per-window budget (RQ3) is the
 cleanest, most IR-specific, least-contested claim — none of the cited
 closest work (Re3Rank: fixed global budget; Think When Needed: binary
-per-query routing; TALRanker: per-query tool routing) does a continuous,
-per-window budget driven by how much that window can still move nDCG@10.
-The 88–90%-savings number from Step 1's replay, if it holds in a real run,
-is a strong result.
+per-query routing; TALRanker: per-query tool routing) does a per-window
+gate driven by how much that window can still move nDCG@10. **This is no
+longer just a simulated number: Phase 1.5 confirmed it for real** (71–75%
+token savings, +41–45% wall-clock, CI-safe accuracy, on all 3 domains) —
+see the Phase 1.5 section above. This is now the project's strongest,
+most defensible result.
 
 **What's weak:** the *headline* mechanism as originally pitched — within-
 window adaptive stopping via ranking agreement — has not beaten a same-
@@ -128,24 +160,25 @@ threat the project's own doc already flagged as a reviewer risk, now
 materialized rather than hypothetical.
 
 **To raise novelty strength, in priority order:**
-1. **Promote the position-aware budget (RQ3) to the headline contribution**
-   and run `topfull_low<K>` for real next — it's the strongest number, the
-   most clearly differentiated from prior art, and the one most likely to
-   also deliver genuine wall-clock savings (fewer total `generate` calls,
-   not more, unlike the peek-based policies).
-2. **Reframe within-window adaptive stopping as a refinement layered on
-   top of the position budget**, not a standalone competitor to fixed
-   truncation — e.g., use the position gate to decide *which* windows
-   think at all, and the ranking-agreement rule to decide *how much* inside
-   the windows that do. No cited prior work combines a per-window gate
-   with a continuous per-window stop rule; this compound framing survives
-   even if adaptive-alone never beats fixed-alone.
-3. **Fix the wall-clock measurement properly** before writing anything
-   else up — one `generate` call per window with a logits-processor/
-   stop-string hook instead of many small calls, or benchmark on a GPU
-   with native prefix caching (cc ≥ 8) instead of the patched T4 kernel.
-   This is table-stakes, not a nice-to-have: a paper can't claim efficiency
-   while both real runs so far are slower in wall-clock.
+1. ~~Promote the position-aware budget (RQ3) to the headline contribution
+   and run `topfull_low<K>` for real.~~ **Done — confirmed in Phase 1.5.**
+2. **Reframe within-window adaptive stopping as a refinement *inside the
+   top window only***, on top of `topfull_low0` (not `topfull_low256` —
+   that variant is dead; see Phase 1.5) — use the position gate to decide
+   *which* windows think at all (lower windows: never), and the
+   ranking-agreement rule to decide *how much* the top window itself
+   needs, since it still spends ~560–636 reasoning tokens at full budget.
+   No cited prior work combines a per-window gate with a continuous
+   per-window stop rule; this compound framing survives even if
+   adaptive-alone never beats fixed-alone, and only has one place left to
+   earn its keep (the top window) rather than two.
+3. ~~Fix the wall-clock measurement properly before writing anything else
+   up.~~ **Done — Phase 1.5 shows a real wall-clock win** (not just token
+   savings) for `topfull_low0`. The fix was `--no-prefix-caching` +
+   single-batch grouping, already the default; it works for `topfull_low0`
+   specifically because skipping lower windows entirely means fewer total
+   `generate` calls, not more. (`topfull_low256` still loses on wall-clock
+   — its extra forced-answer call per low window re-adds the problem.)
 4. **Lean into the RQ1 finding as a standalone analysis contribution**
    regardless of how the stopping method fares: *the ranking's score
    stabilizes well before its exact order does*, and this differs by domain
@@ -163,17 +196,17 @@ materialized rather than hypothetical.
 
 ## To-do / future phases
 
-- **Phase 1.5 (running — see Phase tracker above):** `topfull_low0` and
-  `topfull_low256` for real on Kaggle, biology + earth_science + economics,
-  30 queries each (`notebooks/rws_step3b_position_kaggle.ipynb`, pushed via
-  direct Kaggle API as kernel `rank-when-stable-step3b-position`). Already
-  uses the wall-clock fix from Novelty item 3 (`--no-prefix-caching`,
-  single-batch grouping) so the latency number should finally be
-  meaningful. Being polled automatically; this doc's Phase tracker and
-  Novelty section get updated once it finishes.
-- **Phase 2 (combined method):** implement the position-gate +
-  within-window-stop combination (Novelty item 2) and evaluate it against
-  the Phase 1.5 position-only result and the Step 3 fixed-budget baselines.
+- **Phase 1.5: done** (see Phase tracker and the Phase 1.5 section above).
+  `topfull_low0` is the confirmed, working policy; `topfull_low256` is
+  ruled out.
+- **Phase 2 (combined method, revised plan):** implement a
+  `topfull_low0` variant where the *top window* also runs the
+  within-window ranking-agreement stop rule (instead of always spending
+  its full ~560–636-token budget) — i.e. lower windows: never think
+  (confirmed); top window: think adaptively, stop when its own interim
+  ranking agrees across peeks. Evaluate against the Phase 1.5 `topfull_low0`
+  result (does it save more tokens/time without giving back the accuracy or
+  wall-clock win?) and against Step 3's fixed-budget baselines.
 - **Phase 3 (generalization, RQ4):** repeat the best policy from Phase 2 on
   a pointwise reranker (Rank1-7B) and on TREC DL19/20, to answer whether
   the position-budget effect is ReasonRank- or BRIGHT-specific.
