@@ -79,6 +79,67 @@ for f in ["STATUS", "results.json"]:
     p = f"{OUT}/{f}"
     print(f, ":", open(p).read() if os.path.exists(p) else "missing")
 !cd /kaggle/working && zip -qr rws3_out.zip rws3_out && ls -lh rws3_out.zip
+"""),
+md("""
+## Push the results to GitHub
+Needs a Kaggle secret named **`GITHUB_TOKEN`** (Add-ons → Secrets): a GitHub fine-grained token with
+**Contents: Read and write** on `nitu-coder/inference_optimization`. Turn the secret on for this notebook.
+
+Traces (`traces.jsonl`) are gzipped before pushing -- they're the only files large enough to matter, and
+GitHub rejects anything over 100 MB. Everything else (`state.json`, `evaluation.json`, `results.json`,
+`config.json`, `bm25_top100.json`, `STATUS`) is pushed as-is. `rws3_out.zip` (above) stays the full backup
+in the Kaggle output regardless -- this cell only pushes what's small enough for git.
+"""),
+code(f"""
+import subprocess, shutil, gzip, glob, datetime, os
+from kaggle_secrets import UserSecretsClient
+
+REPO = "nitu-coder/inference_optimization"
+BRANCH = "ccr-843ac4ae-bzq5d5"
+RUN_NAME = datetime.datetime.utcnow().strftime("%Y%m%d-%H%M") + "-{'position' if 'topfull' in POLS else 'step3'}{MAXQ}q"
+
+token = UserSecretsClient().get_secret("GITHUB_TOKEN")
+def git(*args, cwd="/kaggle/working/repo"):
+    r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    out = (r.stdout + r.stderr).replace(token, "***")      # never print the token
+    print(out.strip())
+    if r.returncode:
+        raise RuntimeError("git " + args[0] + " failed")
+
+shutil.rmtree("/kaggle/working/repo", ignore_errors=True)
+git("clone", "--depth", "1", "--branch", BRANCH, f"https://x-access-token:{{token}}@github.com/{{REPO}}.git",
+    "/kaggle/working/repo", cwd="/kaggle/working")
+dest = f"/kaggle/working/repo/results/step3/{{RUN_NAME}}"
+os.makedirs(dest, exist_ok=True)
+for f in ["config.json", "results.json", "STATUS"]:
+    src = f"{{OUT}}/{{f}}"
+    if os.path.exists(src):
+        shutil.copy(src, dest)
+for dom_dir in sorted(glob.glob(f"{{OUT}}/*/")):
+    dom = os.path.basename(dom_dir.rstrip("/"))
+    dd = f"{{dest}}/{{dom}}"
+    os.makedirs(dd, exist_ok=True)
+    for f in ["bm25_top100.json", "evaluation.json"]:
+        if os.path.exists(f"{{dom_dir}}{{f}}"):
+            shutil.copy(f"{{dom_dir}}{{f}}", dd)
+    for pol_dir in sorted(glob.glob(f"{{dom_dir}}*/")):
+        pol = os.path.basename(pol_dir.rstrip("/"))
+        pd = f"{{dd}}/{{pol}}"
+        os.makedirs(pd, exist_ok=True)
+        if os.path.exists(f"{{pol_dir}}state.json"):
+            shutil.copy(f"{{pol_dir}}state.json", pd)
+        if os.path.exists(f"{{pol_dir}}traces.jsonl"):
+            with open(f"{{pol_dir}}traces.jsonl", "rb") as fi, gzip.open(f"{{pd}}/traces.jsonl.gz", "wb") as fo:
+                shutil.copyfileobj(fi, fo)
+!du -sh {{dest}}
+
+git("config", "user.name", "kaggle-runner")
+git("config", "user.email", "kaggle-runner@users.noreply.github.com")
+git("add", "results")
+git("commit", "-m", f"Step 3 results from Kaggle: {{RUN_NAME}}")
+git("pull", "--rebase", "origin", BRANCH)     # in case the branch moved while this ran
+git("push", "origin", f"HEAD:{{BRANCH}}")
+print("pushed to", f"https://github.com/{{REPO}}/tree/{{BRANCH}}/results/step3/{{RUN_NAME}}")
 """)]
 for i, c in enumerate(cells):
     c["id"] = f"cell-{i:02d}"          # nbformat >= 4.5 wants cell ids (else MissingIDFieldWarning)
