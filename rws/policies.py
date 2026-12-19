@@ -8,6 +8,11 @@ Policies (see POLICIES / parse_policy):
   adaptive_top<k>_p<P>_d<D> think in chunks of D tokens; after each chunk, peek at the interim top-k
                            (append '</think><answer>' and decode a few tokens); stop when the last P peeks
                            give the same ordered top-k                          (e.g. adaptive_top1_p2_d128)
+  topadapt_top<k>_p<P>_d<D> Phase 2: topfull_low0's lower-window gate (confirmed -- see
+                           results/step3/20261218-0706-position30q) + adaptive_top<k>_p<P>_d<D>'s stop rule
+                           applied only inside the top window, instead of always spending its full budget.
+                           Lower windows always get zero reasoning (topfull_low256 was worse on every axis,
+                           so there is no K to tune there).
 
 Why groups: step 2 sent all ~50 windows to vLLM in one call per chunk. They did not fit in the T4's KV cache,
 so the prefix cache was evicted between calls and each 128-token chunk re-prefilled ~10k-token prompts,
@@ -45,6 +50,10 @@ def parse_policy(name, reasoning_maxlen=3072):
     if m:
         return {"name": name, "kind": "adaptive", "agree_k": int(m.group(1)), "patience": int(m.group(2)),
                 "delta": int(m.group(3))}
+    m = re.fullmatch(r"topadapt_top(\d+)_p(\d+)_d(\d+)", name)
+    if m:
+        return {"name": name, "kind": "position_adaptive", "agree_k": int(m.group(1)),
+                "patience": int(m.group(2)), "delta": int(m.group(3))}
     raise ValueError(f"unknown policy name: {name!r}")
 
 
@@ -140,6 +149,10 @@ def run_policy(backend, tokenizer, queries, corpus, runs, out_dir, policy, *, w=
         if pol["kind"] == "position":                               # top window full, lower windows capped
             wpol = (parse_policy("full", reasoning_maxlen) if wi == len(sched) - 1
                     else {"name": policy, "kind": "fixed", "delta": pol["low"]})
+        elif pol["kind"] == "position_adaptive":                     # top window adaptive, lower windows zero
+            wpol = ({"name": policy, "kind": "adaptive", "agree_k": pol["agree_k"],
+                      "patience": pol["patience"], "delta": pol["delta"]} if wi == len(sched) - 1
+                    else {"name": policy, "kind": "fixed", "delta": 0})
         if deadline and time.time() > deadline:
             raise TimeUp(f"{policy}: deadline reached before window {wi + 1}")
         items = {}

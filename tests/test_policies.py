@@ -104,3 +104,14 @@ def test_position_policy_top_window_full_lower_capped():
     assert all(t["reasoning_tokens"] == 0 and t["generated_tokens"] == 0 and t["stopped_early"] for t in low)
     st2, tr2, _, _ = _run("topfull_low256")
     assert all(t["reasoning_tokens"] == 256 for t in tr2 if t["start"] != 0)
+
+
+def test_position_adaptive_policy_top_window_adaptive_lower_zero():
+    # Phase 2: lower windows always zero (topfull_low0's confirmed gate); top window stops adaptively
+    # like adaptive_top1_p2_d128 does on its own (peeks at 128 unsettled, 256/384 settled -> stop at 384).
+    st, tr, fake, _ = _run("topadapt_top1_p2_d128")
+    top = [t for t in tr if t["start"] == 0]
+    low = [t for t in tr if t["start"] != 0]
+    assert all(t["stopped_early"] and t["reasoning_tokens"] == 384 and t["peek_tokens"] > 0 for t in top)
+    assert all(t["reasoning_tokens"] == 0 and t["generated_tokens"] == 0 and t["peek_tokens"] == 0
+               and t["stopped_early"] for t in low)
