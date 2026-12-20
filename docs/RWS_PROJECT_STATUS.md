@@ -42,7 +42,8 @@ to look for "where are we" without reading the whole file.
 | **1** — real online runs | Steps 2–3: real vLLM early exit (peek-based adaptive stop + fixed budgets), live on Kaggle T4. | ✅ Done | Token savings real; adaptive ≈ fixed (no proven edge); wall-clock *slower* both times |
 | **1.5** — real position-budget run | `topfull_low0`/`topfull_low256` for real (not simulated), same 3 domains, 30q each, via direct Kaggle API push. | ✅ **Done** (2026-12-18, kernel [`rank-when-stable-step3b-position`](https://www.kaggle.com/code/nitugaur/rank-when-stable-step3b-position)) | **On track** — `topfull_low0` clears every pre-registered bar on all 3 domains, including the first real wall-clock win (+41–45%). `topfull_low256` does not work (see below). |
 | **2** — combined method | Within-window adaptive stop rule applied *only inside the top window*, on top of `topfull_low0`. | ✅ **Done** (2026-12-19, kernel [`rank-when-stable-step3c-phase2`](https://www.kaggle.com/code/nitugaur/rank-when-stable-step3c-phase2)) | **Negative result — does not improve on `topfull_low0`.** Gives back 11–18pp of wall-clock win for ~5pp more token savings and flat-to-worse accuracy. See below. |
-| **3** — generalization (RQ4) | Carry **`topfull_low0`** (the final confirmed method — see Conclusion below) to a pointwise reranker (Rank1-7B) + TREC DL19/20. | ⬜ Not started | Ready to start |
+| **3a** — generalization: benchmark | `topfull_low0`, unchanged, on TREC DL 2019+2020 instead of BRIGHT. | ✅ **Done** (2026-12-20, kernel [`rank-when-stable-step3d-trecdl`](https://www.kaggle.com/code/nitugaur/rank-when-stable-step3d-trecdl)) | **Does not generalize — large, significant accuracy loss** (~0.13 nDCG, CIs entirely negative, both years) despite even better token/wall-clock savings. Boundary condition identified, not a dead end — see below. |
+| **3b** — generalization: model | Same question on a different listwise reranker (e.g. REARANK/Rank-K), same BRIGHT setup. | ⬜ Not started | Ready to start |
 | **4** — write-up | Ablations (probe type/Δ/`P`/agreement metric/budget schedule), then writing. | ⬜ Not started | Target: ~14 Jan abstract / ~21 Jan full paper |
 
 ## Phase 0 — offline feasibility (Step 1)
@@ -156,37 +157,76 @@ when confined to one window out of nine. **`topfull_low0`, with no
 within-window refinement, remains the final confirmed method** — see
 Conclusion below.
 
-## Conclusion (end of the experimentation phases, before write-up)
+## Phase 3a — generalization: TREC DL 2019/2020 (topfull_low0 does NOT generalize)
 
-**The confirmed method is `topfull_low0`**: in a sliding-window listwise
-reasoning reranker, give the final window (the one that actually produces
-the top-10) its full reasoning budget, and skip reasoning entirely in every
-other window. No adaptive stopping, no per-window budget to tune — the
-simplest version is the one that works. Confirmed for real (not simulated)
-on ReasonRank-7B across 3 BRIGHT domains, 30 queries each:
+`results/step3/20261220-0446-trecdl/` (same pull-via-API situation as every
+real run so far; `STATUS: ALL_DONE`). This is also the first real test of
+`rws/data.py`'s `load_trec_dl()` (untestable locally, no network to
+`ir_datasets`' hosts from this sandbox) — it worked correctly on the first
+try. `topfull_low0`, completely unchanged, on TREC DL 2019 (43 queries) and
+2020 (54 queries), graded qrels, the track's own official BM25 baseline as
+first stage:
+
+| Year | ΔnDCG@10 [95% CI] | Token savings | Wall-clock |
+|---|---|---|---|
+| 2019 | **−0.135 [−0.195, −0.081]** | 65.4% | +50.8% faster |
+| 2020 | **−0.129 [−0.174, −0.088]** | 65.8% | +51.1% faster |
+
+Token/wall-clock savings are as good as or better than BRIGHT's. But the
+accuracy loss is large and clearly significant on both years — an order of
+magnitude bigger than anything seen on BRIGHT, and the CIs don't come close
+to including 0. **Why**: `topfull_low0` assumes the final top-10 is mostly
+already recoverable from the first-stage ranking, so reasoning only needs
+to polish the top window. On BRIGHT, reasoning adds a modest 2.2x lift over
+BM25 (already roughly in the right neighborhood). On TREC DL, BM25's first
+stage is far weaker (nDCG@10 0.03–0.07) and reasoning adds a 6.3–13.1x
+lift — most of that correction is spread across many windows, not
+concentrated at the top, so skipping the lower windows throws away a large
+share of it.
+
+**This is a real boundary condition, not a dead end.** It suggests a
+concrete, measurable gate for when to apply the method (e.g. the
+first-stage BM25 nDCG@10, or the full-vs-BM25 lift ratio) rather than
+applying `topfull_low0` unconditionally — worth a Phase 3c follow-up.
+
+## Conclusion (status at the end of the planned experimentation phases)
+
+**`topfull_low0` is confirmed, real, and the strongest single result in
+this project — but it is conditional, not universal, and the condition
+matters for how it gets written up.** On BRIGHT (3 domains, ReasonRank-7B):
 
 - Accuracy: no significant loss (every ΔnDCG@10 CI includes 0)
 - Token savings: 71.5–75.5%
-- **Wall-clock: 41.3–45.3% faster than full reasoning** — the first real
-  speed win in the whole project; every other policy tried (Step 2's
-  1-token-peek early exit, Step 3's fixed/adaptive budgets, `topfull_low256`,
-  and Phase 2's adaptive-top-window refinement) was slower than full on
-  real hardware despite saving tokens.
+- **Wall-clock: 41.3–45.3% faster than full reasoning** — the only policy
+  in this whole project (Step 2, Step 3, `topfull_low256`, Phase 2's
+  adaptive-top-window refinement) that beats full reasoning on real
+  hardware rather than just saving tokens on paper.
 
-Two refinements were tried and explicitly ruled out, both for the same
-reason: **any extra `generate` call costs more in reprefill than it saves
-in decode tokens**, on this hardware, however small the call. A non-zero
-budget for low windows (`topfull_low256`) and an adaptive stop rule for the
-top window (`topadapt_top1_p2_d128`) each added exactly one extra call
-somewhere and each gave back wall-clock gains for little or no accuracy
-benefit. This is now a load-bearing empirical finding for the paper, not
-just an implementation detail: it argues *for* the simplicity of
-`topfull_low0` as a feature, not a limitation still to be fixed.
+Two refinements inside the same idea (`topfull_low256`'s small low-window
+budget, Phase 2's adaptive top-window stop) were tried and ruled out for
+the same reason: any extra `generate` call costs more in reprefill than it
+saves in decode tokens on this hardware, however small — simplicity is a
+feature of `topfull_low0`, not a gap to close.
 
-**What's still needed before this is a full paper** (per Novelty item 5):
-generalize beyond one reranker (ReasonRank-7B) and one benchmark family
-(BRIGHT) — Phase 3 — and run the remaining ablations (`W`, probe type, the
-RQ1 settle-point analysis) for Phase 4's write-up.
+**But Phase 3a shows this does not hold unconditionally.** On TREC DL
+19/20, the same unchanged method causes a large, significant accuracy loss.
+The honest framing for the paper is therefore not "early exit via a
+position-aware window budget" as a universal recipe, but **a characterized,
+testable boundary condition**: the method works when the first-stage
+ranking is already close to right and reasoning mainly polishes the top
+window; it fails when the first-stage ranking is weak enough that
+reasoning's value is spread across many windows. That boundary is itself a
+contribution — it's exactly the kind of result SIGIR reviewers want over an
+unconditional "our method always wins" claim, provided the write-up
+foregrounds it rather than treats it as a limitations footnote.
+
+**What's still needed before write-up:** Phase 3b (a second listwise
+reranker model, to separate "ReasonRank-specific" from "BRIGHT-specific")
+and ideally Phase 3c (a concrete pre-registered gate — e.g. BM25 nDCG@10 or
+the full-vs-BM25 lift ratio — tested on both BRIGHT and TREC DL to confirm
+it actually predicts where `topfull_low0` is safe to apply), then the
+remaining ablations (`W`, probe type, the RQ1 settle-point analysis) for
+Phase 4.
 
 ## Novelty check — current strength and how to raise it
 
@@ -235,10 +275,16 @@ materialized rather than hypothetical.
    (economics barely beats BM25 at all — worth characterizing why). The
    project's own risk-mitigation plan already notes this is publishable
    even as a short/analysis paper on its own.
-5. **Broaden beyond one model/benchmark family (RQ4, untested)**: everything
-   so far is ReasonRank-7B on BRIGHT subsets with n=20–30 per domain (wide
-   CIs). Add at least one pointwise reranker (Rank1-7B) and TREC DL19/20
-   before claiming generality.
+5. ~~Broaden beyond one model/benchmark family (RQ4, untested).~~ **Partly
+   done: the benchmark axis is confirmed negative.** `topfull_low0` does
+   *not* carry over to TREC DL 19/20 unconditionally (Phase 3a, large
+   significant accuracy loss both years) — which raises, not lowers, the
+   project's novelty ceiling if framed right: a characterized boundary
+   condition (works when the first-stage ranking is already close, fails
+   when it isn't) is a stronger SIGIR contribution than an unconditional
+   win would have been, provided Phase 3b (model axis) and ideally 3c (a
+   predictive gate) land before write-up to back that framing with more
+   than one benchmark's worth of evidence.
 6. **Actually reproduce the two closest baselines** (Re3Rank's fixed
    truncation, Think When Needed's binary routing) rather than approximating
    them internally — currently `fixed256`/`fixed384` stand in for Re3Rank
@@ -251,12 +297,22 @@ materialized rather than hypothetical.
 - **Phase 2: done.** The within-window adaptive-stop refinement on the top
   window is a confirmed negative result. **`topfull_low0` alone is the
   final method** going into Phase 3 — see Conclusion above.
-- **Phase 3 (generalization, RQ4), next:** run `topfull_low0` (unchanged —
-  nothing left to tune) on a pointwise reranker (Rank1-7B) and on TREC
-  DL19/20, to answer whether the position-budget effect is ReasonRank- or
-  BRIGHT-specific.
-- **Phase 4 (write-up):** once Phase 3 lands, follow the existing 10-week
-  timeline in `sigir2027_idea.md` (ablations on `W`, probe type, the RQ1
-  settle-point analysis — `topfull_low256` and `topadapt_top1_p2_d128` are
-  now two of those ablations, already run — then writing) toward the
-  ~14 Jan abstract / ~21 Jan full-paper deadline.
+- **Phase 3a: done.** `topfull_low0` does not generalize unconditionally to
+  TREC DL 19/20 — large, significant accuracy loss both years, despite even
+  better token/wall-clock savings. See the Phase 3a section above for why
+  (BM25's first stage is far weaker there, so reasoning's correction is
+  spread across windows rather than concentrated at the top).
+- **Phase 3b, next:** same BRIGHT setup, a different listwise reranker
+  (e.g. REARANK or Rank-K instead of ReasonRank-7B) — separates "is this
+  ReasonRank-specific" from "is this BRIGHT-specific" (3a already answered
+  the second question: no, at least not entirely).
+- **Phase 3c, ideally before write-up:** test a concrete predictive gate
+  (first-stage BM25 nDCG@10, or the full-vs-BM25 lift ratio measured on a
+  small sample) against both BRIGHT and TREC DL, to confirm it actually
+  predicts where `topfull_low0` is safe to apply rather than just
+  post-hoc-explaining the two results already in hand.
+- **Phase 4 (write-up):** once Phase 3b (and ideally 3c) land, follow the
+  existing 10-week timeline in `sigir2027_idea.md` (ablations on `W`, probe
+  type, the RQ1 settle-point analysis — `topfull_low256` and
+  `topadapt_top1_p2_d128` are now two of those ablations, already run —
+  then writing) toward the ~14 Jan abstract / ~21 Jan full-paper deadline.
