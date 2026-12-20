@@ -1,14 +1,18 @@
 """Builds notebooks/rws_step3_kaggle.ipynb: a cell-free, run-top-to-bottom notebook for Kaggle background runs
 ("Save & Run All" or API push). It installs the known-good T4 stack, writes the tested rws/ package to disk, and runs
 rws.run_step3 in a fresh Python process (so no kernel restart is needed after pip replaces torch).
-Run: python tools/build_step3_notebook.py [MAX_QUERIES] [POLICIES] [NOTEBOOK_NAME]
-  e.g. python tools/build_step3_notebook.py 30 full,topfull_low0,topfull_low256 rws_step3b_position_kaggle"""
+Run: python tools/build_step3_notebook.py [MAX_QUERIES] [POLICIES] [NOTEBOOK_NAME] [BENCHMARK] [DOMAINS]
+  e.g. python tools/build_step3_notebook.py 30 full,topfull_low0,topfull_low256 rws_step3b_position_kaggle
+  e.g. python tools/build_step3_notebook.py 0 full,topfull_low0 rws_step3d_trecdl_kaggle trec_dl 2019,2020
+       (MAX_QUERIES 0 -> no --max-queries cap; trec_dl's 2019/2020 judged sets are already small: 43/54 queries)"""
 import json, pathlib, sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 MAXQ = sys.argv[1] if len(sys.argv) > 1 else "30"
 POLS = sys.argv[2] if len(sys.argv) > 2 else ""          # empty: the runner's default POLICIES
 NBNAME = sys.argv[3] if len(sys.argv) > 3 else "rws_step3_kaggle"
+BENCHMARK = sys.argv[4] if len(sys.argv) > 4 else "bright"
+DOMAINS = sys.argv[5] if len(sys.argv) > 5 else ""        # empty: the runner's own default domains
 POL_TXT = ", ".join(f"`{p}`" for p in POLS.split(",")) if POLS else \
     "`full`, `adaptive_top1_p2_d128`, `fixed256`, `adaptive_top3_p2_d128`, `fixed384`"
 MODULES = ["__init__.py", "prompts.py", "data.py", "metrics.py", "backend.py", "rerank.py", "early_exit.py",
@@ -21,20 +25,20 @@ def code(s): return {"cell_type": "code", "metadata": {}, "execution_count": Non
 
 cells = [md(f"""
 # Rank When Stable — Step 3: adaptive early exit vs fixed budgets (background run)
-ReasonRank-7B on BRIGHT (biology, earth_science, economics), {MAXQ} queries each, BM25 top-100, window 20 / step 10.
+ReasonRank-7B on {"TREC DL (" + (DOMAINS or "2019,2020") + ", graded qrels, the track's own official BM25 baseline run)" if BENCHMARK == "trec_dl" else "BRIGHT (biology, earth_science, economics)"}, {MAXQ if MAXQ != "0" else "all"} queries each, window 20 / step 10.
 Policies per subset: {POL_TXT}
 → paired evaluation (nDCG@10 with bootstrap CIs, decode tokens, wall-clock). Prefix caching off (faster on T4);
 up to 32 sequences at once. No new window starts after 11 h 15 min.
 Results: `/kaggle/working/rws3_out` (see `rws/run_step3.py` for the file layout).
 """),
-code("""
+code(f"""
 # 1) install the known-good T4 stack (vLLM 0.10.2 with its deps; transformers 4.56.2 + hub 0.36.2 in our own folder)
 import os, sys, subprocess, time
 T_START = time.time()                      # the run's deadline is counted from here
 LIB = "/tmp/pylibs"                        # outside /kaggle/working, so it never ends up in the notebook output
-!rm -rf {LIB}
-!pip install -q "vllm==0.10.2" 2>&1 | tail -3
-!pip install -q --no-deps --target {LIB} "huggingface_hub==0.36.2" "tokenizers==0.22.2" "transformers==4.56.2" "bm25s" "PyStemmer" 2>&1 | tail -2
+!rm -rf {{LIB}}
+!pip install -q "vllm==0.10.2"{' "ir_datasets"' if BENCHMARK == "trec_dl" else ''} 2>&1 | tail -3
+!pip install -q --no-deps --target {{LIB}} "huggingface_hub==0.36.2" "tokenizers==0.22.2" "transformers==4.56.2" "bm25s" "PyStemmer" 2>&1 | tail -2
 r = subprocess.run([sys.executable, "-c", "import transformers, huggingface_hub, vllm, bm25s, torch; "
                     "print('transformers', transformers.__version__, '| hub', huggingface_hub.__version__, "
                     "'| vllm', vllm.__version__, '| torch', torch.__version__, '| gpus', torch.cuda.device_count())"],
@@ -69,7 +73,7 @@ def run(extra):
     for line in p.stdout:
         print(line, end="", flush=True)
     return p.wait()
-rc = run(["--no-prefix-caching"]{' + ["--policies", "' + POLS + '"]' if POLS else ''})
+rc = run(["--no-prefix-caching"]{' + ["--policies", "' + POLS + '"]' if POLS else ''}{' + ["--benchmark", "' + BENCHMARK + '"]' if BENCHMARK != "bright" else ''}{' + ["--domains", "' + DOMAINS + '"]' if DOMAINS else ''})
 print("exit code", rc)
 """),
 code("""

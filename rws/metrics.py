@@ -2,6 +2,14 @@ import math
 
 
 def ndcg_at_k(ranked_docids, gold, k=10):
+    """gold: a set/list of relevant docids (binary, e.g. BRIGHT), or a {docid: grade} dict
+    (graded relevance, e.g. TREC DL's 0-3 qrels -> gain = 2**grade - 1, as trec_eval computes it)."""
+    if isinstance(gold, dict):
+        gains = [gold.get(d, 0) for d in ranked_docids[:k]]
+        dcg = sum((2 ** g - 1) / math.log2(i + 2) for i, g in enumerate(gains))
+        ideal = sorted(gold.values(), reverse=True)[:k]
+        idcg = sum((2 ** g - 1) / math.log2(i + 2) for i, g in enumerate(ideal))
+        return dcg / idcg if idcg > 0 else 0.0
     gold = set(gold)
     dcg = sum(1.0 / math.log2(i + 2) for i, d in enumerate(ranked_docids[:k]) if d in gold)
     idcg = sum(1.0 / math.log2(i + 2) for i in range(min(len(gold), k)))

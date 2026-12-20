@@ -11,7 +11,9 @@ Output layout (OUT = /kaggle/working/rws3_out):
   OUT/<domain>/evaluation.json      the same as results.json[domain], also written for partial domains
   OUT/STATUS                        ALL_DONE, or TIME_UP and where it stopped
 
-Usage: python -m rws.run_step3 OUT [--max-queries 30] [--domains a,b] [--policies p1,p2] [--deadline EPOCH]"""
+Usage: python -m rws.run_step3 OUT [--max-queries 30] [--domains a,b] [--policies p1,p2] [--deadline EPOCH]
+       [--benchmark bright|trec_dl]  (trec_dl: --domains are years, e.g. "2019,2020"; first stage is
+       the track's own official BM25 baseline run, not a self-built index; qrels are graded 0-3)"""
 import argparse, json, os, time
 
 os.environ.setdefault("JAX_PLATFORMS", "cpu")
@@ -29,6 +31,7 @@ def main():
     ap.add_argument("--no-prefix-caching", action="store_true")
     ap.add_argument("--max-queries", type=int, default=30)
     ap.add_argument("--domains", default="biology,earth_science,economics")
+    ap.add_argument("--benchmark", choices=["bright", "trec_dl"], default="bright")
     ap.add_argument("--policies", default=",".join(POLICIES))
     ap.add_argument("--deadline", type=float, default=None, help="unix time after which no new window starts")
     ap.add_argument("--max-num-seqs", type=int, default=None, help="default: 32 without prefix caching, else 16")
@@ -46,7 +49,7 @@ def main():
         from rws.t4_patch import patch_prefix_prefill_for_t4
         log("T4 prefix-prefill patch:", patch_prefix_prefill_for_t4())
     from rws.backend import VLLMBackend, pick_gpu_config
-    from rws.data import load_bright, bm25_topk, save_json, load_json
+    from rws.data import load_bright, bm25_topk, load_trec_dl, save_json, load_json
     from rws.policies import run_policy, load_policy_traces, TimeUp
     from rws.evaluate import evaluate_domain
     from rws.prompts import build_prompt
@@ -65,8 +68,9 @@ def main():
     log("smoke test ok:", repr(o1[0]["text"][:60]))
     open(f"{out}/SMOKE_OK", "w").write(json.dumps({**cfg, "kv_capacity_tokens": cap}, default=str))
     save_json({"model": args.model, "max_queries": args.max_queries, "domains": args.domains.split(","),
-               "policies": policies, "window": W, "stride": S, "doc_maxlen": DOC_MAXLEN, "reasoning_maxlen": RMAX,
-               "prefix_caching": use_pc, "max_num_seqs": max_seqs, "gpu_mem": 0.85, "deadline": args.deadline,
+               "benchmark": args.benchmark, "policies": policies, "window": W, "stride": S,
+               "doc_maxlen": DOC_MAXLEN, "reasoning_maxlen": RMAX, "prefix_caching": use_pc,
+               "max_num_seqs": max_seqs, "gpu_mem": 0.85, "deadline": args.deadline,
                "gpu": cfg}, f"{out}/config.json")
 
     results = load_json(f"{out}/results.json") or {}
@@ -75,11 +79,17 @@ def main():
             d = f"{out}/{dom}"
             os.makedirs(d, exist_ok=True)
             log(f"===== {dom} =====")
-            queries, corpus = load_bright(dom, args.max_queries)
             runs = load_json(f"{d}/bm25_top100.json")
-            if runs is None:
-                runs = bm25_topk(queries, corpus, 100)
-                save_json(runs, f"{d}/bm25_top100.json")
+            if args.benchmark == "trec_dl":
+                queries, corpus, fresh_runs = load_trec_dl(dom, args.max_queries)
+                if runs is None:
+                    runs = fresh_runs
+                    save_json(runs, f"{d}/bm25_top100.json")
+            else:
+                queries, corpus = load_bright(dom, args.max_queries)
+                if runs is None:
+                    runs = bm25_topk(queries, corpus, 100)
+                    save_json(runs, f"{d}/bm25_top100.json")
             states, traces = {}, {}
             for pol in policies:
                 log(f"-- {dom} / {pol} --")
