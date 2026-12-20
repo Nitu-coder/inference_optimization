@@ -41,8 +41,8 @@ to look for "where are we" without reading the whole file.
 | **0** — offline feasibility | Replay saved traces (Step 1): does the ranking settle early? Simulate the position budget. | ✅ Done | Score settles early, exact order doesn't; position budget looks strong *in simulation* |
 | **1** — real online runs | Steps 2–3: real vLLM early exit (peek-based adaptive stop + fixed budgets), live on Kaggle T4. | ✅ Done | Token savings real; adaptive ≈ fixed (no proven edge); wall-clock *slower* both times |
 | **1.5** — real position-budget run | `topfull_low0`/`topfull_low256` for real (not simulated), same 3 domains, 30q each, via direct Kaggle API push. | ✅ **Done** (2026-12-18, kernel [`rank-when-stable-step3b-position`](https://www.kaggle.com/code/nitugaur/rank-when-stable-step3b-position)) | **On track** — `topfull_low0` clears every pre-registered bar on all 3 domains, including the first real wall-clock win (+41–45%). `topfull_low256` does not work (see below). |
-| **2** — combined method | Within-window stop rule applied *only inside the top window* (on top of `topfull_low0`, not instead of it) — see revised plan below. | ⬜ Not started | Ready to start |
-| **3** — generalization (RQ4) | Best policy from Phase 2 on a pointwise reranker (Rank1-7B) + TREC DL19/20. | ⬜ Not started | Blocked on Phase 2 |
+| **2** — combined method | Within-window adaptive stop rule applied *only inside the top window*, on top of `topfull_low0`. | ✅ **Done** (2026-12-19, kernel [`rank-when-stable-step3c-phase2`](https://www.kaggle.com/code/nitugaur/rank-when-stable-step3c-phase2)) | **Negative result — does not improve on `topfull_low0`.** Gives back 11–18pp of wall-clock win for ~5pp more token savings and flat-to-worse accuracy. See below. |
+| **3** — generalization (RQ4) | Carry **`topfull_low0`** (the final confirmed method — see Conclusion below) to a pointwise reranker (Rank1-7B) + TREC DL19/20. | ⬜ Not started | Ready to start |
 | **4** — write-up | Ablations (probe type/Δ/`P`/agreement metric/budget schedule), then writing. | ⬜ Not started | Target: ~14 Jan abstract / ~21 Jan full paper |
 
 ## Phase 0 — offline feasibility (Step 1)
@@ -133,6 +133,61 @@ needs costs more than the budget saves. **`topfull_low0` — skip lower
 windows' reasoning entirely, no budget to manage — is the policy that
 actually works**, and it's also the simpler one to describe in a paper.
 
+## Phase 2 — adaptive top window on top of `topfull_low0` (CONFIRMED negative result)
+
+`results/step3/20261219-0825-phase2-30q/` (same pull method as Phase 1.5 —
+`STATUS: ALL_DONE`, git-push cell failed on the same missing secret, data
+pulled via the Kaggle API). `topadapt_top1_p2_d128`: lower windows always
+zero (the confirmed gate), top window uses the within-window
+ranking-agreement stop rule instead of always spending its full budget.
+
+| Domain | token savings vs. `topfull_low0` | wall-clock vs. `topfull_low0` | accuracy CI vs. `topfull_low0` |
+|---|---|---|---|
+| biology | 71.5% → 77.0% (+5.5pp) | **+41.3% → +30.5% (−10.8pp)** | ~same |
+| earth_science | 74.1% → 78.8% (+4.7pp) | **+45.3% → +29.4% (−15.9pp)** | worse (CI barely still includes 0) |
+| economics | 75.5% → 81.3% (+5.8pp) | **+44.6% → +27.0% (−17.6pp)** | worse |
+
+Consistent across all 3 domains, not noisy: the extra peek calls inside the
+top window buy a small additional token saving at the cost of giving back
+11–18 percentage points of the wall-clock win, for accuracy that's flat to
+worse. Same mechanism that killed `topfull_low256`: every extra `generate`
+call re-pays a prefill, and that cost outweighs the tokens it saves, even
+when confined to one window out of nine. **`topfull_low0`, with no
+within-window refinement, remains the final confirmed method** — see
+Conclusion below.
+
+## Conclusion (end of the experimentation phases, before write-up)
+
+**The confirmed method is `topfull_low0`**: in a sliding-window listwise
+reasoning reranker, give the final window (the one that actually produces
+the top-10) its full reasoning budget, and skip reasoning entirely in every
+other window. No adaptive stopping, no per-window budget to tune — the
+simplest version is the one that works. Confirmed for real (not simulated)
+on ReasonRank-7B across 3 BRIGHT domains, 30 queries each:
+
+- Accuracy: no significant loss (every ΔnDCG@10 CI includes 0)
+- Token savings: 71.5–75.5%
+- **Wall-clock: 41.3–45.3% faster than full reasoning** — the first real
+  speed win in the whole project; every other policy tried (Step 2's
+  1-token-peek early exit, Step 3's fixed/adaptive budgets, `topfull_low256`,
+  and Phase 2's adaptive-top-window refinement) was slower than full on
+  real hardware despite saving tokens.
+
+Two refinements were tried and explicitly ruled out, both for the same
+reason: **any extra `generate` call costs more in reprefill than it saves
+in decode tokens**, on this hardware, however small the call. A non-zero
+budget for low windows (`topfull_low256`) and an adaptive stop rule for the
+top window (`topadapt_top1_p2_d128`) each added exactly one extra call
+somewhere and each gave back wall-clock gains for little or no accuracy
+benefit. This is now a load-bearing empirical finding for the paper, not
+just an implementation detail: it argues *for* the simplicity of
+`topfull_low0` as a feature, not a limitation still to be fixed.
+
+**What's still needed before this is a full paper** (per Novelty item 5):
+generalize beyond one reranker (ReasonRank-7B) and one benchmark family
+(BRIGHT) — Phase 3 — and run the remaining ablations (`W`, probe type, the
+RQ1 settle-point analysis) for Phase 4's write-up.
+
 ## Novelty check — current strength and how to raise it
 
 Re-reading `sigir2027_idea.md` section 4 against what's actually been
@@ -162,16 +217,11 @@ materialized rather than hypothetical.
 **To raise novelty strength, in priority order:**
 1. ~~Promote the position-aware budget (RQ3) to the headline contribution
    and run `topfull_low<K>` for real.~~ **Done — confirmed in Phase 1.5.**
-2. **Reframe within-window adaptive stopping as a refinement *inside the
-   top window only***, on top of `topfull_low0` (not `topfull_low256` —
-   that variant is dead; see Phase 1.5) — use the position gate to decide
-   *which* windows think at all (lower windows: never), and the
-   ranking-agreement rule to decide *how much* the top window itself
-   needs, since it still spends ~560–636 reasoning tokens at full budget.
-   No cited prior work combines a per-window gate with a continuous
-   per-window stop rule; this compound framing survives even if
-   adaptive-alone never beats fixed-alone, and only has one place left to
-   earn its keep (the top window) rather than two.
+2. ~~Reframe within-window adaptive stopping as a refinement inside the top
+   window only, on top of `topfull_low0`.~~ **Done — confirmed negative in
+   Phase 2.** It doesn't earn its keep either (see Phase 2 section above);
+   report it as an ablation showing *why* simplicity wins (every extra call
+   costs more than it saves), not as a second candidate method.
 3. ~~Fix the wall-clock measurement properly before writing anything else
    up.~~ **Done — Phase 1.5 shows a real wall-clock win** (not just token
    savings) for `topfull_low0`. The fix was `--no-prefix-caching` +
@@ -196,21 +246,17 @@ materialized rather than hypothetical.
 
 ## To-do / future phases
 
-- **Phase 1.5: done** (see Phase tracker and the Phase 1.5 section above).
-  `topfull_low0` is the confirmed, working policy; `topfull_low256` is
-  ruled out.
-- **Phase 2 (combined method, revised plan):** implement a
-  `topfull_low0` variant where the *top window* also runs the
-  within-window ranking-agreement stop rule (instead of always spending
-  its full ~560–636-token budget) — i.e. lower windows: never think
-  (confirmed); top window: think adaptively, stop when its own interim
-  ranking agrees across peeks. Evaluate against the Phase 1.5 `topfull_low0`
-  result (does it save more tokens/time without giving back the accuracy or
-  wall-clock win?) and against Step 3's fixed-budget baselines.
-- **Phase 3 (generalization, RQ4):** repeat the best policy from Phase 2 on
-  a pointwise reranker (Rank1-7B) and on TREC DL19/20, to answer whether
-  the position-budget effect is ReasonRank- or BRIGHT-specific.
-- **Phase 4 (write-up):** once Phase 1.5–3 land, follow the existing
-  10-week timeline in `sigir2027_idea.md` (ablations on probe type/Δ/`P`/
-  agreement metric/budget schedule, then writing) toward the ~14 Jan
-  abstract / ~21 Jan full-paper deadline.
+- **Phase 1.5: done.** `topfull_low0` is the confirmed, working policy;
+  `topfull_low256` is ruled out.
+- **Phase 2: done.** The within-window adaptive-stop refinement on the top
+  window is a confirmed negative result. **`topfull_low0` alone is the
+  final method** going into Phase 3 — see Conclusion above.
+- **Phase 3 (generalization, RQ4), next:** run `topfull_low0` (unchanged —
+  nothing left to tune) on a pointwise reranker (Rank1-7B) and on TREC
+  DL19/20, to answer whether the position-budget effect is ReasonRank- or
+  BRIGHT-specific.
+- **Phase 4 (write-up):** once Phase 3 lands, follow the existing 10-week
+  timeline in `sigir2027_idea.md` (ablations on `W`, probe type, the RQ1
+  settle-point analysis — `topfull_low256` and `topadapt_top1_p2_d128` are
+  now two of those ablations, already run — then writing) toward the
+  ~14 Jan abstract / ~21 Jan full-paper deadline.
