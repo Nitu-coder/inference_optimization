@@ -5,8 +5,11 @@ Unlike REASONRANK-7B (this project's main model), the new model's exact <think>/
 convention is NOT confirmed from its model card -- Rearank-7B (le723z/Rearank-7B) reasons-then-ranks
 like ReasonRank, so the same prompt template is a reasonable first try, but if the model doesn't follow
 it at a usable rate, the right move is to find that out on 3 queries / ~2 minutes, not after a multi-hour
-run. The smoke test runs policy "full" on 3 queries of one domain and aborts (raises, no GPU hours wasted
-on the main run) if fewer than 70% of windows produce a parseable <answer> span.
+run. The smoke test (policy "full" on 3 queries of one domain) runs as its OWN subprocess and the main
+run only starts if it exits 0 (>=70% of windows produced a parseable <answer> span) -- both the subprocess
+isolation (a lingering in-process vLLM instance would otherwise starve the main run of GPU memory) and the
+exit-code gate (raising inside a notebook cell does NOT stop later cells from running under Kaggle's
+nbconvert-based execution, unlike a plain script) were learned the hard way from kernel version 1's CUDA OOM.
 
 Run: python tools/build_step3e_newmodel_notebook.py [MODEL] [NOTEBOOK_NAME]
   e.g. python tools/build_step3e_newmodel_notebook.py le723z/Rearank-7B rws_step3e_rearank_kaggle"""
@@ -52,15 +55,12 @@ print(r.stdout, r.stderr[-2000:] if r.returncode else "")
 code("import os; os.makedirs('/tmp/rws_code/rws', exist_ok=True)")]
 for m in MODULES:
     cells.append(code(f"%%writefile /tmp/rws_code/rws/{m}\n" + (ROOT / "rws" / m).read_text()))
-cells += [code(f"""
-# 2) smoke test: policy "full" on 3 biology queries only. Confirms {MODEL} actually follows the
-#    <think>...</think><answer>...</answer> convention rws/prompts.py assumes (copied from ReasonRank's
-#    training format) before committing the full run's GPU hours to an unconfirmed prompt template.
-import os, sys, tempfile, json
-sys.path.insert(0, "/tmp/pylibs"); sys.path.insert(0, "/tmp/rws_code")
-os.environ.setdefault("JAX_PLATFORMS", "cpu")
-os.environ.setdefault("XLA_PYTHON_CLIENT_PREALLOCATE", "false")
-os.environ.setdefault("VLLM_USE_V1", "0")
+cells += [code(f"""%%writefile /tmp/smoke_test.py
+# Policy "full" on 3 biology queries only, in ITS OWN PROCESS (see the next cell for why): confirms
+# {MODEL} actually follows the <think>...</think><answer>...</answer> convention rws/prompts.py
+# assumes (copied from ReasonRank's training format) before the main run commits GPU-hours to an
+# unconfirmed prompt template.
+import sys, tempfile
 from rws.data import load_bright, bm25_topk
 from rws.backend import VLLMBackend, pick_gpu_config
 from rws.policies import run_policy, load_policy_traces
@@ -84,34 +84,45 @@ for t in traces[:2]:
     print("--- sample output (first 400 chars) ---")
     print((t["think_text"] + t.get("answer_text", ""))[:400])
 if rate < 0.7:
-    raise SystemExit(f"Smoke test failed: {{rate:.0%}} < 70% -- {MODEL} likely does not follow the "
-                     f"<think>/<answer> template rws/prompts.py assumes. Aborting before the full run; "
-                     f"check the sample output above and rws/prompts.py's SYSTEM_PROMPT_REASONING.")
-print("SMOKE TEST PASSED -- proceeding to the full run.")
+    print(f"SMOKE TEST FAILED: {{rate:.0%}} < 70% -- {MODEL} likely does not follow the <think>/<answer> "
+          f"template rws/prompts.py assumes. See the sample output above and rws/prompts.py's "
+          f"SYSTEM_PROMPT_REASONING.")
+    sys.exit(1)
+print("SMOKE TEST PASSED")
 """),
 code(f"""
-# 3) smoke test passed: run in a fresh Python process, same as every other Step 3 notebook.
-import subprocess, os, sys
-OUT = "/kaggle/working/rws3_out"
-import glob, shutil
-if not os.path.exists(f"{{OUT}}/config.json"):
-    prev = sorted(glob.glob("/kaggle/input/**/rws3_out/config.json", recursive=True))
-    if prev:
-        shutil.copytree(os.path.dirname(prev[0]), OUT, dirs_exist_ok=True)
-        print("resuming from", os.path.dirname(prev[0]), flush=True)
-DEADLINE = T_START + 11.25 * 3600
+# 2) smoke test as an isolated subprocess: vLLM under tensor parallelism spawns worker subprocesses that
+#    hold GPU memory for the parent's lifetime, and that memory is not reliably freed by del/gc.collect()
+#    inside the same notebook kernel -- only a real process exit guarantees the main run (also its own
+#    subprocess, same as every other Step 3 notebook) gets a clean GPU. Only runs the main pass if the
+#    smoke test actually passed, so a failure never starts a multi-hour run on an unconfirmed template.
+import subprocess, os, sys, glob, shutil
 env = dict(os.environ, PYTHONPATH="/tmp/pylibs:/tmp/rws_code", JAX_PLATFORMS="cpu",
            XLA_PYTHON_CLIENT_PREALLOCATE="false", VLLM_USE_V1="0", VLLM_WORKER_MULTIPROC_METHOD="spawn")
-def run(extra):
-    cmd = [sys.executable, "-u", "-m", "rws.run_step3", OUT, "--max-queries", "30",
-           "--deadline", str(DEADLINE), "--model", "{MODEL}"] + extra
-    print(">>>", " ".join(cmd), flush=True)
-    p = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd="/kaggle/working")
-    for line in p.stdout:
-        print(line, end="", flush=True)
-    return p.wait()
-rc = run(["--no-prefix-caching", "--policies", "full,topfull_low0"])
-print("exit code", rc)
+smoke_rc = subprocess.run([sys.executable, "-u", "/tmp/smoke_test.py"], env=env, cwd="/kaggle/working").returncode
+print("smoke test exit code", smoke_rc)
+
+if smoke_rc != 0:
+    print("Skipping the main run: smoke test did not pass.")
+else:
+    print("Smoke test passed -- proceeding to the full run.")
+    OUT = "/kaggle/working/rws3_out"
+    if not os.path.exists(f"{{OUT}}/config.json"):
+        prev = sorted(glob.glob("/kaggle/input/**/rws3_out/config.json", recursive=True))
+        if prev:
+            shutil.copytree(os.path.dirname(prev[0]), OUT, dirs_exist_ok=True)
+            print("resuming from", os.path.dirname(prev[0]), flush=True)
+    DEADLINE = T_START + 11.25 * 3600
+    def run(extra):
+        cmd = [sys.executable, "-u", "-m", "rws.run_step3", OUT, "--max-queries", "30",
+               "--deadline", str(DEADLINE), "--model", "{MODEL}"] + extra
+        print(">>>", " ".join(cmd), flush=True)
+        p = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd="/kaggle/working")
+        for line in p.stdout:
+            print(line, end="", flush=True)
+        return p.wait()
+    rc = run(["--no-prefix-caching", "--policies", "full,topfull_low0"])
+    print("exit code", rc)
 """),
 code("""
 import json, os
