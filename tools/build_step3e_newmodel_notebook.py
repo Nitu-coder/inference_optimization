@@ -60,35 +60,50 @@ cells += [code(f"""%%writefile /tmp/smoke_test.py
 # {MODEL} actually follows the <think>...</think><answer>...</answer> convention rws/prompts.py
 # assumes (copied from ReasonRank's training format) before the main run commits GPU-hours to an
 # unconfirmed prompt template.
+#
+# Everything lives inside main()/`if __name__ == "__main__"` on purpose: vLLM's tensor-parallel
+# executor spawns worker subprocesses that re-import this file as __mp_main__ (Python's
+# multiprocessing "spawn" start method does this for whatever file was actually run), and top-level
+# code without that guard re-runs on every such re-import -- a worker process trying to build its
+# own second VLLMBackend recursively, which is exactly what killed kernel version 2 (RuntimeError:
+# "An attempt has been made to start a new process before the current process has finished its
+# bootstrapping phase").
 import sys, tempfile
-from rws.data import load_bright, bm25_topk
-from rws.backend import VLLMBackend, pick_gpu_config
-from rws.policies import run_policy, load_policy_traces
 
-cfg = pick_gpu_config(t4_prefix_caching=False)
-print("gpu config:", cfg)
-backend = VLLMBackend("{MODEL}", tp=cfg["tp"], dtype=cfg["dtype"], max_model_len=20 * 512 + 3072 + 1024,
-                      gpu_mem=0.85, max_num_seqs=32, **cfg["llm_kwargs"])
-tok = backend.tokenizer
-queries, corpus = load_bright("biology", 3)
-runs = bm25_topk(queries, corpus, 100)
-d = tempfile.mkdtemp()
-run_policy(backend, tok, queries, corpus, runs, d, "full", w=20, s=10, max_len=512, max_seqs=32,
-          group_for_cache=False, log=print)
-traces = load_policy_traces(d)
-n_total = len(traces)
-n_valid = sum(1 for t in traces if "<answer>" in t["think_text"] or "<answer>" in t.get("answer_text", ""))
-rate = n_valid / n_total if n_total else 0.0
-print(f"SMOKE TEST: {{n_valid}}/{{n_total}} windows produced a parseable <answer> span (rate {{rate:.0%}})")
-for t in traces[:2]:
-    print("--- sample output (first 400 chars) ---")
-    print((t["think_text"] + t.get("answer_text", ""))[:400])
-if rate < 0.7:
-    print(f"SMOKE TEST FAILED: {{rate:.0%}} < 70% -- {MODEL} likely does not follow the <think>/<answer> "
-          f"template rws/prompts.py assumes. See the sample output above and rws/prompts.py's "
-          f"SYSTEM_PROMPT_REASONING.")
-    sys.exit(1)
-print("SMOKE TEST PASSED")
+
+def main():
+    from rws.data import load_bright, bm25_topk
+    from rws.backend import VLLMBackend, pick_gpu_config
+    from rws.policies import run_policy, load_policy_traces
+
+    cfg = pick_gpu_config(t4_prefix_caching=False)
+    print("gpu config:", cfg)
+    backend = VLLMBackend("{MODEL}", tp=cfg["tp"], dtype=cfg["dtype"], max_model_len=20 * 512 + 3072 + 1024,
+                          gpu_mem=0.85, max_num_seqs=32, **cfg["llm_kwargs"])
+    tok = backend.tokenizer
+    queries, corpus = load_bright("biology", 3)
+    runs = bm25_topk(queries, corpus, 100)
+    d = tempfile.mkdtemp()
+    run_policy(backend, tok, queries, corpus, runs, d, "full", w=20, s=10, max_len=512, max_seqs=32,
+              group_for_cache=False, log=print)
+    traces = load_policy_traces(d)
+    n_total = len(traces)
+    n_valid = sum(1 for t in traces if "<answer>" in t["think_text"] or "<answer>" in t.get("answer_text", ""))
+    rate = n_valid / n_total if n_total else 0.0
+    print(f"SMOKE TEST: {{n_valid}}/{{n_total}} windows produced a parseable <answer> span (rate {{rate:.0%}})")
+    for t in traces[:2]:
+        print("--- sample output (first 400 chars) ---")
+        print((t["think_text"] + t.get("answer_text", ""))[:400])
+    if rate < 0.7:
+        print(f"SMOKE TEST FAILED: {{rate:.0%}} < 70% -- {MODEL} likely does not follow the <think>/<answer> "
+              f"template rws/prompts.py assumes. See the sample output above and rws/prompts.py's "
+              f"SYSTEM_PROMPT_REASONING.")
+        sys.exit(1)
+    print("SMOKE TEST PASSED")
+
+
+if __name__ == "__main__":
+    main()
 """),
 code(f"""
 # 2) smoke test as an isolated subprocess: vLLM under tensor parallelism spawns worker subprocesses that
