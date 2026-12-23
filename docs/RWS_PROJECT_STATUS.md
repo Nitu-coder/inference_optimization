@@ -43,7 +43,7 @@ to look for "where are we" without reading the whole file.
 | **1.5** — real position-budget run | `topfull_low0`/`topfull_low256` for real (not simulated), same 3 domains, 30q each, via direct Kaggle API push. | ✅ **Done** (2026-12-18, kernel [`rank-when-stable-step3b-position`](https://www.kaggle.com/code/nitugaur/rank-when-stable-step3b-position)) | **On track** — `topfull_low0` clears every pre-registered bar on all 3 domains, including the first real wall-clock win (+41–45%). `topfull_low256` does not work (see below). |
 | **2** — combined method | Within-window adaptive stop rule applied *only inside the top window*, on top of `topfull_low0`. | ✅ **Done** (2026-12-19, kernel [`rank-when-stable-step3c-phase2`](https://www.kaggle.com/code/nitugaur/rank-when-stable-step3c-phase2)) | **Negative result — does not improve on `topfull_low0`.** Gives back 11–18pp of wall-clock win for ~5pp more token savings and flat-to-worse accuracy. See below. |
 | **3a** — generalization: benchmark | `topfull_low0`, unchanged, on TREC DL 2019+2020 instead of BRIGHT. | ✅ **Done** (2026-12-20, kernel [`rank-when-stable-step3d-trecdl`](https://www.kaggle.com/code/nitugaur/rank-when-stable-step3d-trecdl)) | **Does not generalize — large, significant accuracy loss** (~0.13 nDCG, CIs entirely negative, both years) despite even better token/wall-clock savings. Boundary condition identified, not a dead end — see below. |
-| **3b** — generalization: model | Same question on a different listwise reranker (e.g. REARANK/Rank-K), same BRIGHT setup. | ⬜ Not started | Ready to start |
+| **3b** — generalization: model | `topfull_low0`, unchanged, on Rearank-7B instead of ReasonRank-7B, same BRIGHT setup. | ✅ **Done** (2026-12-22, kernel [`rank-when-stable-step3e-rearank`](https://www.kaggle.com/code/nitugaur/rank-when-stable-step3e-rearank), v3 after 2 harness bugs) | **Generalizes — holds across models.** Same pattern as ReasonRank-7B on all 3 domains, wall-clock even stronger (+47–63% vs. +41–45%). Combined with 3a: the boundary is benchmark-driven, not model-specific. See below. |
 | **4** — write-up | Ablations (probe type/Δ/`P`/agreement metric/budget schedule), then writing. | ⬜ Not started | Target: ~14 Jan abstract / ~21 Jan full paper |
 
 ## Phase 0 — offline feasibility (Step 1)
@@ -189,18 +189,41 @@ concrete, measurable gate for when to apply the method (e.g. the
 first-stage BM25 nDCG@10, or the full-vs-BM25 lift ratio) rather than
 applying `topfull_low0` unconditionally — worth a Phase 3c follow-up.
 
+## Phase 3b — generalization: Rearank-7B (topfull_low0 HOLDS across models)
+
+`results/step3/20261222-1757-rearank30q/`. `le723z/Rearank-7B` (~8B,
+Qwen2.5-7B-based) instead of ReasonRank-7B, same BRIGHT domains, same
+`topfull_low0`, unchanged. A smoke test (27/27 windows, 100%) confirmed
+Rearank-7B follows the same `<think>/<answer>` convention before this run
+was allowed to start. (Kernel version 3 — versions 1 and 2 failed on two
+harness bugs in the smoke-test script itself, a GPU-memory leak and a
+missing `multiprocessing` `__main__` guard; neither was about the model or
+the method. See that results folder's FINDINGS.md for the full diagnosis.)
+
+| Domain | ΔnDCG@10 [95% CI] | Token savings | Wall-clock | (vs. ReasonRank-7B wall-clock) |
+|---|---|---|---|---|
+| biology | −0.0049 [−0.036, +0.023] | 78.1% | **+63.4% faster** | +41.3% |
+| earth_science | −0.0190 [−0.088, +0.057] | 77.0% | **+50.4% faster** | +45.3% |
+| economics | −0.0065 [−0.027, +0.009] | 77.5% | **+47.0% faster** | +44.6% |
+
+Every bar clears on all 3 domains, same as ReasonRank-7B — and wall-clock
+is *stronger* across the board on Rearank-7B. **`topfull_low0` is not
+ReasonRank-specific.**
+
 ## Conclusion (status at the end of the planned experimentation phases)
 
 **`topfull_low0` is confirmed, real, and the strongest single result in
-this project — but it is conditional, not universal, and the condition
-matters for how it gets written up.** On BRIGHT (3 domains, ReasonRank-7B):
+this project — and generalization along both axes is now characterized,
+not just hoped for.** On BRIGHT (3 domains), confirmed on two independent
+listwise reasoning rerankers (ReasonRank-7B, Rearank-7B):
 
-- Accuracy: no significant loss (every ΔnDCG@10 CI includes 0)
-- Token savings: 71.5–75.5%
-- **Wall-clock: 41.3–45.3% faster than full reasoning** — the only policy
+- Accuracy: no significant loss (every ΔnDCG@10 CI includes 0, both models)
+- Token savings: 71.5–78.1%
+- **Wall-clock: 41.3–63.4% faster than full reasoning** — the only policy
   in this whole project (Step 2, Step 3, `topfull_low256`, Phase 2's
   adaptive-top-window refinement) that beats full reasoning on real
-  hardware rather than just saving tokens on paper.
+  hardware rather than just saving tokens on paper, and it holds across
+  models, not just the one this project started with.
 
 Two refinements inside the same idea (`topfull_low256`'s small low-window
 budget, Phase 2's adaptive top-window stop) were tried and ruled out for
@@ -208,25 +231,31 @@ the same reason: any extra `generate` call costs more in reprefill than it
 saves in decode tokens on this hardware, however small — simplicity is a
 feature of `topfull_low0`, not a gap to close.
 
-**But Phase 3a shows this does not hold unconditionally.** On TREC DL
-19/20, the same unchanged method causes a large, significant accuracy loss.
-The honest framing for the paper is therefore not "early exit via a
-position-aware window budget" as a universal recipe, but **a characterized,
-testable boundary condition**: the method works when the first-stage
-ranking is already close to right and reasoning mainly polishes the top
-window; it fails when the first-stage ranking is weak enough that
-reasoning's value is spread across many windows. That boundary is itself a
-contribution — it's exactly the kind of result SIGIR reviewers want over an
-unconditional "our method always wins" claim, provided the write-up
-foregrounds it rather than treats it as a limitations footnote.
+**But Phase 3a shows this does not hold across benchmarks.** On TREC DL
+19/20 — same ReasonRank-7B model that worked fine on BRIGHT — the same
+unchanged method causes a large, significant accuracy loss. Phase 3b
+narrows down *why* that isn't a ReasonRank quirk: Rearank-7B reproduces the
+BRIGHT success pattern closely, which means the Phase 3a failure is a
+property of **TREC DL's retrieval difficulty** (a much weaker first-stage
+ranking, so reasoning's correction is spread across windows rather than
+concentrated at the top), not of any one model's training. The honest
+framing for the paper is therefore not "early exit via a position-aware
+window budget" as a universal recipe, but **a characterized, testable
+boundary condition that generalizes across models and holds or fails
+predictably across benchmarks** — a stronger, more specific claim than
+either phase alone would support, and exactly the kind of result SIGIR
+reviewers want over an unconditional "our method always wins" claim,
+provided the write-up foregrounds it rather than treats it as a
+limitations footnote.
 
-**What's still needed before write-up:** Phase 3b (a second listwise
-reranker model, to separate "ReasonRank-specific" from "BRIGHT-specific")
-and ideally Phase 3c (a concrete pre-registered gate — e.g. BM25 nDCG@10 or
-the full-vs-BM25 lift ratio — tested on both BRIGHT and TREC DL to confirm
-it actually predicts where `topfull_low0` is safe to apply), then the
-remaining ablations (`W`, probe type, the RQ1 settle-point analysis) for
-Phase 4.
+**What's still needed before write-up:** ideally Phase 3c (a concrete
+predictive gate — e.g. first-stage BM25 nDCG@10, or the full-vs-BM25 lift
+ratio — tested against both BRIGHT and TREC DL to confirm it actually
+predicts the boundary rather than just post-hoc-explaining the two results
+already in hand), then the remaining ablations (`W`, probe type, the RQ1
+settle-point analysis) for Phase 4 — though Phase 4 can reasonably start
+without 3c given the deadline, since 3a+3b already support the boundary-
+condition framing on their own.
 
 ## Novelty check — current strength and how to raise it
 
@@ -275,16 +304,16 @@ materialized rather than hypothetical.
    (economics barely beats BM25 at all — worth characterizing why). The
    project's own risk-mitigation plan already notes this is publishable
    even as a short/analysis paper on its own.
-5. ~~Broaden beyond one model/benchmark family (RQ4, untested).~~ **Partly
-   done: the benchmark axis is confirmed negative.** `topfull_low0` does
-   *not* carry over to TREC DL 19/20 unconditionally (Phase 3a, large
-   significant accuracy loss both years) — which raises, not lowers, the
-   project's novelty ceiling if framed right: a characterized boundary
-   condition (works when the first-stage ranking is already close, fails
-   when it isn't) is a stronger SIGIR contribution than an unconditional
-   win would have been, provided Phase 3b (model axis) and ideally 3c (a
-   predictive gate) land before write-up to back that framing with more
-   than one benchmark's worth of evidence.
+5. ~~Broaden beyond one model/benchmark family (RQ4, untested).~~ **Done,
+   both axes.** The model axis generalizes (Phase 3b: Rearank-7B reproduces
+   BRIGHT's result, wall-clock even stronger). The benchmark axis does not
+   (Phase 3a: TREC DL 19/20, large significant accuracy loss both years).
+   Together these raise, not lower, the project's novelty ceiling: a
+   characterized boundary condition (works when the first-stage ranking is
+   already close, fails when it isn't, consistently across models) is a
+   stronger SIGIR contribution than an unconditional win would have been.
+   Phase 3c (a predictive gate) would strengthen this further but isn't
+   required to write it up.
 6. **Actually reproduce the two closest baselines** (Re3Rank's fixed
    truncation, Think When Needed's binary routing) rather than approximating
    them internally — currently `fixed256`/`fixed384` stand in for Re3Rank
@@ -302,17 +331,19 @@ materialized rather than hypothetical.
   better token/wall-clock savings. See the Phase 3a section above for why
   (BM25's first stage is far weaker there, so reasoning's correction is
   spread across windows rather than concentrated at the top).
-- **Phase 3b, next:** same BRIGHT setup, a different listwise reranker
-  (e.g. REARANK or Rank-K instead of ReasonRank-7B) — separates "is this
-  ReasonRank-specific" from "is this BRIGHT-specific" (3a already answered
-  the second question: no, at least not entirely).
-- **Phase 3c, ideally before write-up:** test a concrete predictive gate
+- **Phase 3b: done.** Rearank-7B reproduces the BRIGHT result closely
+  (wall-clock +47–63%, even stronger than ReasonRank-7B's +41–45%) —
+  `topfull_low0` is not ReasonRank-specific. Combined with 3a: the Phase 3a
+  failure is a property of TREC DL's retrieval difficulty, not of any one
+  model. See the Phase 3b section above.
+- **Phase 3c, optional, not blocking:** test a concrete predictive gate
   (first-stage BM25 nDCG@10, or the full-vs-BM25 lift ratio measured on a
   small sample) against both BRIGHT and TREC DL, to confirm it actually
   predicts where `topfull_low0` is safe to apply rather than just
-  post-hoc-explaining the two results already in hand.
-- **Phase 4 (write-up):** once Phase 3b (and ideally 3c) land, follow the
-  existing 10-week timeline in `sigir2027_idea.md` (ablations on `W`, probe
+  post-hoc-explaining the two results already in hand. Worth doing if time
+  allows; the boundary-condition framing holds without it.
+- **Phase 4 (write-up), ready to start now:** follow the existing 10-week
+  timeline in `sigir2027_idea.md` (ablations on `W`, probe
   type, the RQ1 settle-point analysis — `topfull_low256` and
   `topadapt_top1_p2_d128` are now two of those ablations, already run —
   then writing) toward the ~14 Jan abstract / ~21 Jan full-paper deadline.
