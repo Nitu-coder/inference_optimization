@@ -92,6 +92,13 @@ def _run_group(backend, tokenizer, items, pol, reasoning_maxlen, answer_max_toke
     if pol["kind"] == "fixed" and pol["delta"] == 0:              # no thinking at all: answer straight away
         for it in items:
             it["mode"], it["reasoning_tokens"], it["stopped_early"] = "finish_forced", 0, True
+    elif pol["kind"] == "adaptive" and hasattr(backend, "generate_chunked_with_peeks"):
+        # One persistent KV cache per sequence (backend.generate() below is stateless/batched instead):
+        # every peek crops back to where it started, so the prompt and prior reasoning are prefilled once
+        # per sequence, not once per peek. See generate_chunked_with_peeks' docstring.
+        backend.generate_chunked_with_peeks(items, pol["delta"], pol["agree_k"], pol["patience"],
+                                            reasoning_maxlen, answer_max_tokens, suffix, top_ids)
+        return
     while True:
         think = [it for it in items if it["mode"] == "think"]
         if not think:

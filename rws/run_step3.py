@@ -36,6 +36,9 @@ def main():
     ap.add_argument("--deadline", type=float, default=None, help="unix time after which no new window starts")
     ap.add_argument("--max-num-seqs", type=int, default=None, help="default: 32 without prefix caching, else 16")
     ap.add_argument("--model", default="liuwenhan/reasonrank-7B")
+    ap.add_argument("--backend", choices=["vllm", "hf"], default="vllm",
+                    help="hf: HFBackend, one real persistent KV cache per sequence (generate_chunked_with_peeks) "
+                         "-- only this backend can run adaptive/topadapt policies without vLLM's reprefill cost")
     args = ap.parse_args()
     out = args.out
     os.makedirs(out, exist_ok=True)
@@ -43,23 +46,30 @@ def main():
     policies = args.policies.split(",")
     assert policies[0] == "full", "full must run first: the other policies are compared with it"
 
-    use_pc = not args.no_prefix_caching
-    max_seqs = args.max_num_seqs or (16 if use_pc else 32)
-    if use_pc:
-        from rws.t4_patch import patch_prefix_prefill_for_t4
-        log("T4 prefix-prefill patch:", patch_prefix_prefill_for_t4())
-    from rws.backend import VLLMBackend, pick_gpu_config
     from rws.data import load_bright, bm25_topk, load_trec_dl, save_json, load_json
     from rws.policies import run_policy, load_policy_traces, TimeUp
     from rws.evaluate import evaluate_domain
     from rws.prompts import build_prompt
 
-    cfg = pick_gpu_config(t4_prefix_caching=use_pc)
-    log("gpu config:", cfg)
-    backend = VLLMBackend(args.model, tp=cfg["tp"], dtype=cfg["dtype"], max_model_len=W * DOC_MAXLEN + RMAX + 1024,
-                          gpu_mem=0.85, max_num_seqs=max_seqs, **cfg["llm_kwargs"])
+    use_pc = not args.no_prefix_caching and args.backend == "vllm"
+    max_seqs = args.max_num_seqs or (16 if use_pc else 32)
+    group_for_cache = args.backend == "vllm" and use_pc
+    if args.backend == "hf":
+        from rws.backend import HFBackend
+        cfg = {"backend": "hf"}
+        log("gpu config:", cfg)
+        backend = HFBackend(args.model, dtype="float16", batch_size=max_seqs)
+    else:
+        if use_pc:
+            from rws.t4_patch import patch_prefix_prefill_for_t4
+            log("T4 prefix-prefill patch:", patch_prefix_prefill_for_t4())
+        from rws.backend import VLLMBackend, pick_gpu_config
+        cfg = pick_gpu_config(t4_prefix_caching=use_pc)
+        log("gpu config:", cfg)
+        backend = VLLMBackend(args.model, tp=cfg["tp"], dtype=cfg["dtype"], max_model_len=W * DOC_MAXLEN + RMAX + 1024,
+                              gpu_mem=0.85, max_num_seqs=max_seqs, **cfg["llm_kwargs"])
     tok = backend.tokenizer
-    cap = backend.kv_capacity_tokens()
+    cap = getattr(backend, "kv_capacity_tokens", lambda: None)()
     log("KV cache capacity (tokens):", cap)
     p = tok.encode(build_prompt(tok, "what causes rain?", ["Rain forms when water vapour condenses."] * 20, 512),
                    add_special_tokens=False)
@@ -70,7 +80,7 @@ def main():
     save_json({"model": args.model, "max_queries": args.max_queries, "domains": args.domains.split(","),
                "benchmark": args.benchmark, "policies": policies, "window": W, "stride": S,
                "doc_maxlen": DOC_MAXLEN, "reasoning_maxlen": RMAX, "prefix_caching": use_pc,
-               "max_num_seqs": max_seqs, "gpu_mem": 0.85, "deadline": args.deadline,
+               "max_num_seqs": max_seqs, "gpu_mem": 0.85, "deadline": args.deadline, "backend": args.backend,
                "gpu": cfg}, f"{out}/config.json")
 
     results = load_json(f"{out}/results.json") or {}
@@ -94,8 +104,8 @@ def main():
             for pol in policies:
                 log(f"-- {dom} / {pol} --")
                 states[pol] = run_policy(backend, tok, queries, corpus, runs, f"{d}/{pol}", pol, w=W, s=S,
-                                         max_len=DOC_MAXLEN, reasoning_maxlen=RMAX, max_seqs=max_seqs, group_for_cache=use_pc,
-                                         deadline=args.deadline, log=log)
+                                         max_len=DOC_MAXLEN, reasoning_maxlen=RMAX, max_seqs=max_seqs,
+                                         group_for_cache=group_for_cache, deadline=args.deadline, log=log)
                 traces[pol] = load_policy_traces(f"{d}/{pol}")
                 ev = evaluate_domain(queries, runs, states, traces)
                 save_json(ev, f"{d}/evaluation.json")

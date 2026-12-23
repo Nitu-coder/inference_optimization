@@ -135,6 +135,119 @@ class HFBackend:
         print()
         return results
 
+    def generate_chunked_with_peeks(self, items, delta, agree_k, patience, reasoning_maxlen,
+                                     answer_max_tokens, suffix_ids, top_ids_fn):
+        """Online chunk + cheap-peek + continue, ONE persistent KV cache per sequence (no padding/batching
+        across items -- sequences are processed one at a time). A peek appends `suffix_ids` on top of the
+        current cache, decodes a few tokens, then `cache.crop()`s back to exactly where it was: the peek's
+        own tokens never enter the reasoning trace that continues afterward, and -- unlike a fresh
+        backend.generate() call per peek -- the prompt and every prior reasoning token are prefilled
+        exactly once per sequence, not once per peek. This is the mechanism Phase 2's
+        topadapt_top1_p2_d128 needed and didn't have: see docs/RWS_PROJECT_STATUS.md's Phase 2 section for
+        why repeated reprefill (not peek token count, which was already minimal) ate its wall-clock win.
+
+        Mutates each item dict in place to match _run_group's trace schema: out, mode, reasoning_tokens,
+        peek_tokens, peeks, stopped_early, truncated, answer_ids, answer_text. `items` need only "pids"
+        (prompt token ids) and "wdocs" (for top_ids_fn's document count).
+        """
+        from transformers import DynamicCache
+        torch = self.torch
+        device = self.first_device
+
+        def forward_one(cache, token_id):
+            out = self.model(input_ids=torch.tensor([[token_id]], device=device),
+                             past_key_values=cache, use_cache=True, logits_to_keep=1)
+            return int(out.logits[0, -1].argmax())
+
+        for it in items:
+            prompt_ids = it["pids"]
+            cache = DynamicCache()
+            out_ids, peeks_top = [], []
+            peek_tokens = 0
+            with torch.inference_mode():
+                ids = torch.tensor([prompt_ids], device=device)
+                out = None
+                for c in range(0, ids.shape[1], 2048):
+                    out = self.model(input_ids=ids[:, c:c + 2048], past_key_values=cache,
+                                     use_cache=True, logits_to_keep=1)
+                next_id = int(out.logits[0, -1].argmax())
+
+                mode, truncated, stopped_early = "think", False, False
+                while len(out_ids) < reasoning_maxlen:
+                    budget = min(delta, reasoning_maxlen - len(out_ids))
+                    chunk_hit_eos = False
+                    for _ in range(budget):
+                        out_ids.append(next_id)
+                        if next_id in self.eos_ids:
+                            chunk_hit_eos = True
+                            break
+                        next_id = forward_one(cache, next_id)
+                    text = self.tokenizer.decode(out_ids)
+                    if "</think>" in text or chunk_hit_eos:
+                        mode = "done" if chunk_hit_eos else "finish_natural"
+                        reasoning_tokens = len(self.tokenizer.encode(text.split("</think>")[0],
+                                                                     add_special_tokens=False))
+                        break
+                    if len(out_ids) >= reasoning_maxlen:
+                        mode, truncated, reasoning_tokens = "finish_forced", True, len(out_ids)
+                        break
+
+                    # cheap peek: cache currently reflects prompt + out_ids exactly (next_id is the
+                    # model's prediction for the token after out_ids, not yet fed to the cache).
+                    seq_len_before_peek = cache.get_seq_length()
+                    peek_ids, peek_next, peek_hit_eos = [], None, False
+                    for sid in suffix_ids:
+                        peek_ids.append(sid)
+                        peek_next = forward_one(cache, sid)
+                    for _ in range(6 if agree_k == 1 else 6 * agree_k):
+                        if peek_next in self.eos_ids:
+                            peek_hit_eos = True
+                            break
+                        peek_ids.append(peek_next)
+                        peek_next = forward_one(cache, peek_next)
+                        if agree_k == 1 and self.tokenizer.decode([peek_ids[-1]]).strip().endswith("]"):
+                            break
+                    added = cache.get_seq_length() - seq_len_before_peek
+                    if added:
+                        cache.crop(-added)             # roll back: drop everything the peek appended
+                    peek_tokens += len(peek_ids)
+                    peek_text = self.tokenizer.decode(peek_ids[len(suffix_ids):])
+                    top = top_ids_fn(peek_text, len(it["wdocs"]), agree_k)
+                    peeks_top.append(top)
+                    last = peeks_top[-patience:]
+                    if len(last) == patience and last[0] is not None and all(t == last[0] for t in last):
+                        mode, stopped_early, reasoning_tokens = "finish_forced", True, len(out_ids)
+                        break
+                else:
+                    mode, truncated, reasoning_tokens = "finish_forced", True, len(out_ids)
+
+                it["out"] = out_ids
+                it["mode"] = mode
+                it["reasoning_tokens"] = reasoning_tokens
+                it["truncated"] = truncated
+                it["stopped_early"] = stopped_early
+                it["peek_tokens"] = it.get("peek_tokens", 0) + peek_tokens
+                it["peeks"] = it.get("peeks", []) + [{"top": t} for t in peeks_top]
+
+                if mode in ("finish_natural", "finish_forced"):
+                    ans_ids, cur = [], next_id
+                    if mode == "finish_forced":
+                        for sid in suffix_ids:
+                            ans_ids.append(sid)
+                            cur = forward_one(cache, sid)
+                    for _ in range(answer_max_tokens):
+                        if cur in self.eos_ids:
+                            break
+                        ans_ids.append(cur)
+                        text = self.tokenizer.decode(ans_ids[-16:])
+                        if "</answer>" in text:
+                            break
+                        cur = forward_one(cache, cur)
+                    start = len(suffix_ids) if mode == "finish_forced" else 0
+                    it["answer_ids"] = ans_ids[start:]
+                    it["answer_text"] = self.tokenizer.decode(ans_ids[start:])
+            del cache
+
     def probe_trace(self, prompt_ids, out_ids, ks, suffix_ids, max_tokens, stop):
         """Answer every checkpoint k of one trace with a single prefill: run prompt + trace once, then for k in
         descending order crop the KV cache to prompt + k tokens, append the suffix and decode the answer greedily.
