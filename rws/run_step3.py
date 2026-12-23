@@ -51,6 +51,12 @@ def main():
     from rws.evaluate import evaluate_domain
     from rws.prompts import build_prompt
 
+    model_path = args.model
+    if model_path.startswith("ms://"):                 # e.g. ms://lwhlwh/reasonrank-8B: Qwen3-8B, HF-hub only
+        from modelscope import snapshot_download        # has a ModelScope release, not a Hugging Face one
+        model_path = snapshot_download(model_path[len("ms://"):])
+        log("downloaded from modelscope to", model_path)
+
     use_pc = not args.no_prefix_caching and args.backend == "vllm"
     max_seqs = args.max_num_seqs or (16 if use_pc else 32)
     group_for_cache = args.backend == "vllm" and use_pc
@@ -58,7 +64,7 @@ def main():
         from rws.backend import HFBackend
         cfg = {"backend": "hf"}
         log("gpu config:", cfg)
-        backend = HFBackend(args.model, dtype="float16", batch_size=max_seqs)
+        backend = HFBackend(model_path, dtype="float16", batch_size=max_seqs)
     else:
         if use_pc:
             from rws.t4_patch import patch_prefix_prefill_for_t4
@@ -66,7 +72,7 @@ def main():
         from rws.backend import VLLMBackend, pick_gpu_config
         cfg = pick_gpu_config(t4_prefix_caching=use_pc)
         log("gpu config:", cfg)
-        backend = VLLMBackend(args.model, tp=cfg["tp"], dtype=cfg["dtype"], max_model_len=W * DOC_MAXLEN + RMAX + 1024,
+        backend = VLLMBackend(model_path, tp=cfg["tp"], dtype=cfg["dtype"], max_model_len=W * DOC_MAXLEN + RMAX + 1024,
                               gpu_mem=0.85, max_num_seqs=max_seqs, **cfg["llm_kwargs"])
     tok = backend.tokenizer
     cap = getattr(backend, "kv_capacity_tokens", lambda: None)()

@@ -18,6 +18,7 @@ import json, pathlib, sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 MODEL = sys.argv[1] if len(sys.argv) > 1 else "le723z/Rearank-7B"
 NBNAME = sys.argv[2] if len(sys.argv) > 2 else "rws_step3e_newmodel_kaggle"
+MS = MODEL.startswith("ms://")     # e.g. ms://lwhlwh/reasonrank-8B: released on ModelScope only, not HF Hub
 MODULES = ["__init__.py", "prompts.py", "data.py", "metrics.py", "backend.py", "rerank.py", "early_exit.py",
            "compare.py", "t4_patch.py", "policies.py", "evaluate.py", "run_step3.py"]
 
@@ -38,14 +39,14 @@ see `results/step3/` FINDINGS files for every phase's provenance if you're readi
 Policies: `full`, `topfull_low0` (the confirmed method, unchanged). 30 queries x 3 BRIGHT domains if the smoke
 test passes. Results: `/kaggle/working/rws3_out`.
 """),
-code("""
+code(f"""
 # 1) install the known-good T4 stack (vLLM 0.10.2 with its deps; transformers 4.56.2 + hub 0.36.2 in our own folder)
 import os, sys, subprocess, time
 T_START = time.time()                      # the run's deadline is counted from here
 LIB = "/tmp/pylibs"                        # outside /kaggle/working, so it never ends up in the notebook output
-!rm -rf {LIB}
-!pip install -q "vllm==0.10.2" 2>&1 | tail -3
-!pip install -q --no-deps --target {LIB} "huggingface_hub==0.36.2" "tokenizers==0.22.2" "transformers==4.56.2" "bm25s" "PyStemmer" 2>&1 | tail -2
+!rm -rf {{LIB}}
+!pip install -q "vllm==0.10.2"{' "modelscope"' if MS else ''} 2>&1 | tail -3
+!pip install -q --no-deps --target {{LIB}} "huggingface_hub==0.36.2" "tokenizers==0.22.2" "transformers==4.56.2" "bm25s" "PyStemmer" 2>&1 | tail -2
 r = subprocess.run([sys.executable, "-c", "import transformers, huggingface_hub, vllm, bm25s, torch; "
                     "print('transformers', transformers.__version__, '| hub', huggingface_hub.__version__, "
                     "'| vllm', vllm.__version__, '| torch', torch.__version__, '| gpus', torch.cuda.device_count())"],
@@ -76,9 +77,14 @@ def main():
     from rws.backend import VLLMBackend, pick_gpu_config
     from rws.policies import run_policy, load_policy_traces
 
+    model = "{MODEL}"
+    if model.startswith("ms://"):
+        from modelscope import snapshot_download
+        model = snapshot_download(model[len("ms://"):])
+        print("downloaded from modelscope to", model)
     cfg = pick_gpu_config(t4_prefix_caching=False)
     print("gpu config:", cfg)
-    backend = VLLMBackend("{MODEL}", tp=cfg["tp"], dtype=cfg["dtype"], max_model_len=20 * 512 + 3072 + 1024,
+    backend = VLLMBackend(model, tp=cfg["tp"], dtype=cfg["dtype"], max_model_len=20 * 512 + 3072 + 1024,
                           gpu_mem=0.85, max_num_seqs=32, **cfg["llm_kwargs"])
     tok = backend.tokenizer
     queries, corpus = load_bright("biology", 3)
