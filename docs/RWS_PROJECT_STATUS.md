@@ -342,8 +342,94 @@ materialized rather than hypothetical.
   predicts where `topfull_low0` is safe to apply rather than just
   post-hoc-explaining the two results already in hand. Worth doing if time
   allows; the boundary-condition framing holds without it.
-- **Phase 4 (write-up), ready to start now:** follow the existing 10-week
-  timeline in `sigir2027_idea.md` (ablations on `W`, probe
-  type, the RQ1 settle-point analysis — `topfull_low256` and
-  `topadapt_top1_p2_d128` are now two of those ablations, already run —
-  then writing) toward the ~14 Jan abstract / ~21 Jan full-paper deadline.
+- **Phase 4 (write-up): scoped below.**
+
+## Phase 4 scope (write-up)
+
+### The framing has to change, and that's good news, not a problem
+
+`sigir2027_idea.md`'s own risk-mitigation section called this exact
+outcome in advance: *"The ranking doesn't stabilize early. That result is
+still publishable as an analysis... The window-budget part (RQ3) does not
+depend on it."* That's what happened: the headline mechanism the working
+title names — detecting ranking stability online to decide when to stop
+(RQ1/RQ2) — was tested twice (Step 2's peek-based early exit, Phase 2's
+top-window-only version) and **both were negative**. What survived and is
+now confirmed, twice, across models, is a different, simpler idea:
+**a fixed positional rule** (only the last sliding window needs to reason
+at all). The paper's thesis is this rule, not online stability detection.
+Two consequences for writing:
+
+1. **Retitle or re-subtitle.** "Rank When Stable" as a motivating
+   *observation* (Section/RQ1: the score concentrates late, in the last
+   window, even though the exact order never settles) is still true and
+   worth keeping as the paper's opening hook — but the method section
+   should not promise a stability *detector*, since that was tried and
+   doesn't help. A more honest working title: something like **"Only the
+   Last Window Needs to Think: Position-Based Reasoning Budgets for
+   Sliding-Window Listwise Reranking"**, with the "rank when stable"
+   observation retained as the motivating analysis (Section 3) rather than
+   the method's name.
+2. **The negative results are now evidence, not dead ends.** `topfull_low256`
+   and `topadapt_top1_p2_d128` both failed for the *same* mechanistic
+   reason (any extra `generate` call costs more in reprefill than it saves
+   in decode tokens) — that's exactly the kind of ablation a reviewer
+   checks for before believing a "simple" method was a deliberate finding
+   and not a missed opportunity. Frame them as such, not as attempts that
+   happened not to work out.
+
+### What the existing `sigir2027_idea.md` ablation list (week 8) needs to drop
+
+Those ablations — probe type, Δ, patience `m`, agreement metric, budget
+schedule — are all about tuning the within-window *stop rule*, which is
+now a confirmed negative result (Phase 1, Phase 2). Running more variants
+of a mechanism that doesn't help is not a good use of the remaining ~3
+weeks. Drop them; the two negative policies already run
+(`topfull_low256`, `topadapt_top1_p2_d128`) are sufficient as the
+non-obviousness ablations for the method that *does* work.
+
+### What's actually worth doing with the remaining time, in priority order
+
+1. **Free, from data already collected — do this first:** re-derive the
+   RQ1 "where does the value concentrate" analysis directly from the real
+   `full` traces already gzipped in `results/step3/` (Phase 1.5, 3a, 3b),
+   instead of relying only on Step 1's offline replay. Per-window nDCG
+   contribution, pooled across both models and both working benchmarks
+   (BRIGHT) vs. the failing one (TREC DL) — this is the figure that makes
+   the boundary-condition story concrete, and it costs no GPU time.
+2. **Strongly recommended, moderate cost:** reproduce Re3Rank's fixed
+   global-budget truncation and a plain no-think baseline properly (not
+   just `fixed256`/`fixed384` standing in), on the same queries already
+   used. This is Novelty item 6, still open, and a reviewer's first
+   question will be "how does this compare to the paper you say you beat."
+   Cheap to add — `fixed<K>` and a trivial zero-reasoning policy already
+   exist in `rws/policies.py`; the work is running them on the exact same
+   query sets and writing up the comparison honestly.
+3. **Optional, do if 1–2 land with time to spare:** Phase 3c's predictive
+   gate (BM25 nDCG@10 or the full-vs-BM25 lift ratio) tested against both
+   BRIGHT and TREC DL. Strengthens "boundary condition" into "predictable
+   boundary condition," but the paper stands without it.
+4. **Skip:** a third model or third benchmark family. Two axes, each with
+   one clean positive and the TREC DL negative, already tells the
+   generalization story; chasing a third data point trades deadline risk
+   for diminishing evidence.
+
+### Timeline against the deadline (today: 2026-12-23; abstract ~14 Jan, paper ~21 Jan)
+
+| When | Work |
+|---|---|
+| This week | Item 1 (free analysis), lock the retitle/framing decision, draft the outline and figures from data already in hand |
+| Next ~1.5 weeks | Item 2 (baseline reproduction run + write-up), full draft writing |
+| Final ~1 week | Item 3 if time allows, revision, related-work polish, submission formatting |
+
+### Limitations to state plainly, not bury
+
+- Sample sizes are modest (n=30/domain BRIGHT, n=43/54 TREC DL); some CIs
+  are wide (Rearank-7B earth_science: [−0.088, +0.057]).
+- All wall-clock numbers are T4-specific (no native flash attention or
+  usable prefix caching on this hardware); the *mechanism* — fewer total
+  `generate` calls — should transfer, but hasn't been measured on a
+  modern GPU.
+- Economics' BM25 first stage is weak and noisy on both benchmarks; its
+  numbers carry the widest uncertainty of the three BRIGHT domains.
+- Baseline reproduction (item 2 above) is still open as of this writing.
